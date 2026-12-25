@@ -67,7 +67,9 @@ window.onload = async function () {
     document.getElementById(GAME_MODE + "Tab").setAttribute("aria-current", "page");
     document.getElementById("modeLabel").textContent = GAME_MODE === "daily" ? "Daily · " + DAILY_DATE + " (UTC)" : "Infinite · keep playing";
     let saved = loadGameState();
-    if (GAME_MODE === "infinite" && saved && Array.isArray(saved.puzzles)) { const index = saved.currentPuzzle || 0; const current = saved.puzzles[index]; saved.puzzles = saved.puzzles.slice(0, index + 1).concat(saved.puzzles.slice(index + 1).filter(p => !isDailyPuzzle(p))); if (isDailyPuzzle(current)) { await loadPuzzlesFromAI(); Object.assign(saved, { puzzles, currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false, hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false }); } }
+    if (GAME_MODE === "infinite" && Array.isArray(saved?.puzzles)) {
+        saved = await prepareInfiniteSave(saved);
+    }
     if (GAME_MODE === "daily") {
         const today = dailyPuzzleFor(DAILY_DATE);
         if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
@@ -79,12 +81,13 @@ window.onload = async function () {
     if(saved && Array.isArray(saved.puzzles) && saved.puzzles.length > 0){
 
         restoreGameState(saved);
+        if (GAME_MODE === "infinite" && !advancingPuzzle) saveGameState();
 
     } else {
 
         document.querySelector(".question").innerHTML = "Loading puzzles...";
 
-        await loadPuzzlesFromAI();
+        puzzles = await fetchInfinitePuzzles(8000);
 
         loadPuzzle();
 
@@ -119,8 +122,120 @@ window.onload = async function () {
 // Fetch Puzzles from AI
 // =========================
 
-async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); const eligible = data.filter(p => !isDailyPuzzle(p)); if (!eligible.length) throw new Error("No eligible puzzles"); puzzles = eligible.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", topic: "Listening closely", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", topic: "A lively chase", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
-let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuzzles() { if (morePuzzlesPromise) return morePuzzlesPromise; const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); morePuzzlesPromise = (async () => { try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data)) throw new Error("Invalid puzzle data"); const valid = data.filter(p => p && !isDailyPuzzle(p) && typeof p.sentence === "string" && /\{[^{}]+\}/.test(p.sentence) && typeof p.connection === "string" && p.connection.trim()); if (!valid.length) throw new Error("No usable puzzles"); puzzles.push(...valid.map(p => ({ ...p, difficulty: p.difficulty || "easy" }))); saveGameState(); } catch (error) { console.error("Could not load more puzzles:", error); } finally { clearTimeout(timer); morePuzzlesPromise = null; } })(); return morePuzzlesPromise; }
+// Older Infinite saves predate topics. Restore a clue when we know the
+// subject, without using the connection or a hidden answer as the title.
+const legacyTopics = {
+    hearing: "Listening closely", animals: "A lively chase",
+    orchestra: "Concert rehearsal", light: "A bright display",
+    aviation: "Preparing for takeoff", carpentry: "In the workshop",
+    flower: "Inside a bloom", electronics: "Troubleshooting a device",
+    fortification: "Defending a stronghold", emotion: "Under pressure",
+    optics: "A light experiment", medicine: "At the hospital",
+    sediment: "Pieces of the landscape", navigation: "Finding the way",
+    game: "A friendly competition", meteorology: "Outside conditions",
+    music: "In the concert hall", track: "Race day", tailoring: "Making an outfit",
+    botany: "Life in the garden", maritime: "At the harbor",
+    coding: "Building software", art: "A creative studio",
+    astronomy: "Looking beyond Earth", geology: "Inside our planet",
+    baking: "In the kitchen", mystery: "Solving a puzzle",
+    equestrian: "At the riding school", physics: "A science experiment",
+    oceanography: "Exploring the deep", geomorphology: "A changing landscape",
+    physiology: "The body in action", construction: "On the job site",
+    reflex: "Automatic reactions", strategy: "Planning the next move",
+    chemistry: "In the laboratory", mythology: "Ancient legends",
+    deciduous: "Seasons in the woods", dermatology: "At the clinic",
+    automotive: "Inside the garage", judiciary: "A day in court",
+    ophthalmology: "A vision exam", plant: "Growing outdoors",
+    surgery: "In the operating room", accounting: "Checking the books",
+    nautical: "At the docks", electromagnetism: "Inside a circuit"
+};
+
+const backupPuzzles = [
+    { sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", topic: "Listening closely", connection: "hearing", difficulty: "easy" },
+    { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", topic: "A lively chase", connection: "animals", difficulty: "easy" }
+];
+
+function infinitePuzzle(puzzle, restoreLegacy = false) {
+    if (typeof puzzle?.sentence !== "string" || typeof puzzle.connection !== "string") return null;
+    const connection = puzzle.connection.trim().toLowerCase();
+    const answers = Array.from(puzzle.sentence.matchAll(/\{([^{}]+)\}/g), m => m[1].trim().toLowerCase());
+    if (!connection || answers.length !== 4 || isDailyPuzzle(puzzle)) return null;
+
+    const spoilers = new Set([connection, ...answers]);
+    function usableTopic(value) {
+        if (typeof value !== "string") return false;
+        const words = value.trim().toLowerCase().match(/[a-z]+/g) || [];
+        return value.trim().length <= 80 && words.length > 0 &&
+            !/^(?:topic )?(?:unavailable|not available|unknown|none|null|undefined|n a|tbd)(?: for this puzzle)?$/.test(words.join(" ")) &&
+            !words.some(word => spoilers.has(word));
+    }
+
+    let topic = puzzle.topic;
+    if (!usableTopic(topic)) {
+        if (!restoreLegacy || !Object.hasOwn(legacyTopics, connection)) return null;
+        topic = legacyTopics[connection];
+        if (!usableTopic(topic)) return null;
+    }
+    return { ...puzzle, connection, topic: topic.trim(), difficulty: puzzle.difficulty || "easy" };
+}
+
+async function prepareInfiniteSave(saved) {
+    const index = saved.currentPuzzle || 0;
+    const current = infinitePuzzle(saved.puzzles[index], true);
+    const upcoming = saved.puzzles.slice(index + 1).map(p => infinitePuzzle(p, true)).filter(Boolean);
+    // Solved puzzles are already recorded in historyHTML. Only the current
+    // puzzle and the remaining queue are needed to resume play.
+    if (current) return { ...saved, currentPuzzle: 0, puzzles: [current, ...upcoming] };
+
+    // Keep a recovery copy of an unrecognized legacy puzzle in progress.
+    // Never attach its tiles or mistake count to a different sentence.
+    if (saved.puzzles[index] && (saved.currentGuesses || saved.boxStates?.some(box => box.value))) {
+        try {
+            localStorage.setItem(STATE_KEY + "BeforeTopics", JSON.stringify(saved));
+        } catch (error) {
+            console.warn("Could not back up legacy puzzle", error);
+        }
+    }
+    return {
+        ...saved, puzzles: upcoming.length ? upcoming : await fetchInfinitePuzzles(8000),
+        currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false,
+        hintsUsedCurrent: 0, connHintsUsed: 0, mistakes: 0, lost: false, limitPuzzle: null,
+        boxStates: [], connectionBoxVisible: false
+    };
+}
+
+async function fetchInfinitePuzzles(timeout) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+        const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal });
+        if (!response.ok) throw new Error("Puzzle request failed");
+        const data = await response.json();
+        if (Array.isArray(data)) {
+            const batch = data.map(p => infinitePuzzle(p)).filter(Boolean);
+            if (batch.length) return batch;
+        }
+    } catch (error) {
+        console.warn("Could not fetch Infinite puzzles", error);
+    } finally {
+        clearTimeout(timer);
+    }
+    // Always have a playable, titled puzzle even if the entire batch failed.
+    return backupPuzzles.filter(p => p.sentence !== puzzles[currentPuzzle]?.sentence)
+        .map(p => ({ ...p }));
+}
+
+let morePuzzlesPromise = null;
+let advancingPuzzle = false;
+function loadMorePuzzles() {
+    if (!morePuzzlesPromise) {
+        morePuzzlesPromise = fetchInfinitePuzzles(15000).then(batch => {
+            puzzles.push(...batch);
+            saveGameState();
+        }).finally(() => { morePuzzlesPromise = null; });
+    }
+    return morePuzzlesPromise;
+}
 
 
 // =========================
@@ -175,8 +290,7 @@ function loadPuzzle(){
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").className =
         puzzles[currentPuzzle].difficulty.toLowerCase();
 
-    const puzzleTopic = puzzles[currentPuzzle].topic;
-    document.getElementById("puzzleTopic").textContent = typeof puzzleTopic === "string" && puzzleTopic.trim() ? "Topic: " + puzzleTopic.trim() : "Topic unavailable for this puzzle";
+    document.getElementById("puzzleTopic").textContent = "Topic: " + puzzles[currentPuzzle].topic;
 
     document.querySelector(".question").innerHTML = sentence;
 
