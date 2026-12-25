@@ -964,3 +964,7 @@ button:hover{
 .modeTabs a[aria-current="page"] { background:#2d7d46; color:white; border-color:#2d7d46; }
 #modeLabel { text-align:center; font-size:.9em; margin-bottom:12px; }
 .modeTabs a, #modeLabel { color: #eee; }
+
+#mistakeTracker { margin: .7rem auto; color: #f5dc88; font-weight: 700; }
+#lossResult { max-width: 42rem; margin: .5rem auto; line-height: 1.5; color: #fff; }
+#nextAfterLoss[hidden] { display: none; }
