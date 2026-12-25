@@ -14,6 +14,7 @@ let currentStreak = 0;
 
 let bestGuess = Infinity;
 let currentPuzzle = 0;
+let puzzleSolved = false;
 let lastFocusedBox = null;
 
 let puzzles = [];
@@ -101,72 +102,8 @@ window.onload = async function () {
 // Fetch Puzzles from AI
 // =========================
 
-async function loadPuzzlesFromAI(){
-
-    try {
-
-        let response = await fetch("/generate-puzzles?count=5");
-        let data = await response.json();
-
-        if(Array.isArray(data) && data.length > 0){
-
-            puzzles = data;
-
-        } else {
-
-            throw new Error("Invalid puzzle data");
-
-        }
-
-    } catch (error) {
-
-        console.error("Falling back to default puzzles:", error);
-
-        puzzles = [
-            {
-                sentence: "I can {hear} you with my {ear}.",
-                connection: "hearing"
-            },
-            {
-                sentence: "The {cat} chased the {mouse}.",
-                connection: "animals"
-            }
-        ];
-
-    }
-
-}
-async function loadMorePuzzles(){
-
-    if(generatingPuzzles) return;
-
-
-    generatingPuzzles = true;
-
-
-    try{
-
-        let response = await fetch("/generate-puzzles?count=5");
-
-        let newPuzzles = await response.json();
-
-
-        puzzles.push(...newPuzzles);
-
-        saveGameState();
-
-
-    }
-    catch(error){
-
-        console.error(error);
-
-    }
-
-
-    generatingPuzzles = false;
-
-}
+async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); puzzles = data.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "I can {hear} you with my {ear}.", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse}.", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
+let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuzzles() { if (morePuzzlesPromise) return morePuzzlesPromise; const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); morePuzzlesPromise = (async () => { try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data)) throw new Error("Invalid puzzle data"); const valid = data.filter(p => p && typeof p.sentence === "string" && /\{[^{}]+\}/.test(p.sentence) && typeof p.connection === "string" && p.connection.trim()); if (!valid.length) throw new Error("No usable puzzles"); puzzles.push(...valid.map(p => ({ ...p, difficulty: p.difficulty || "easy" }))); saveGameState(); } catch (error) { console.error("Could not load more puzzles:", error); } finally { clearTimeout(timer); morePuzzlesPromise = null; } })(); return morePuzzlesPromise; }
 
 
 // =========================
@@ -179,7 +116,7 @@ function loadPuzzle(){
 
     let answers = [];
 
-    sentence = sentence.replace(/\{(.*?)\}/g, function(match, word){
+    sentence = sentence.replace(/\{(.*?)\}/g, function(match, word, offset, original){
 
         answers.push(word.toLowerCase());
 
@@ -187,7 +124,7 @@ function loadPuzzle(){
 
         for(let i = 0; i < word.length; i++){
 
-            let isFirst = (i === 0);
+            let isFirst = word[i] !== word[i].toLowerCase() || (i === 0 && (!original.slice(0, offset).trim() || /[.!?]\s*$/.test(original.slice(0, offset))));
 
             html += `<input
                         maxlength="1"
@@ -743,10 +680,12 @@ function connectionsMatch(guess, answer){
 function checkConnection(){
 
     let box = document.getElementById("connectionGuess");
+    if (puzzleSolved || box.classList.contains("connectionCorrect") || advancingPuzzle) return;
 
     let guess = box.value
         .trim()
         .toLowerCase();
+        if (!guess) return;
 
     box.classList.remove("connectionWrong");
     box.classList.remove("connectionCorrect");
@@ -760,6 +699,10 @@ function checkConnection(){
     streak++;
 
     totalSolved++;
+    puzzleSolved = true;
+    puzzlesSolved++;
+    totalGuesses += currentGuesses;
+    bestGuess = Math.min(bestGuess, currentGuesses);
 
 
     if(streak > bestStreak){
@@ -773,7 +716,7 @@ function checkConnection(){
 
 
 
-    addPuzzleToHistory(puzzles[currentPuzzle]);
+    addPuzzleToHistory(puzzles[currentPuzzle], currentGuesses);
 
     saveGameState();
 
@@ -788,6 +731,9 @@ function checkConnection(){
     else{
 
         box.classList.add("connectionWrong");
+        streak = 0;
+        updateStats();
+        saveGameState();
 
     }
 
@@ -795,10 +741,12 @@ function checkConnection(){
 
 
 async function nextPuzzle(){
+    if (advancingPuzzle) return; advancingPuzzle = true; const nextIndex = currentPuzzle + 1; if (nextIndex >= puzzles.length) { const hint = document.getElementById("connectionHintText"); if (hint) hint.textContent = "Loading more puzzles..."; await loadMorePuzzles(); if (nextIndex >= puzzles.length) { if (hint) hint.textContent = "Couldn't load more puzzles. Try again."; let retry = document.getElementById("retryPuzzles"); if (!retry) { retry = document.createElement("button"); retry.id = "retryPuzzles"; retry.textContent = "Retry"; retry.onclick = nextPuzzle; document.getElementById("connectionBox").appendChild(retry); } advancingPuzzle = false; return; } } const retry = document.getElementById("retryPuzzles"); if (retry) retry.remove(); advancingPuzzle = false;
 
 
     currentPuzzle++;
-
+    puzzleSolved = false;
+    
     hintsUsedCurrent = 0;
     updateHintTracker();
 
@@ -1222,7 +1170,7 @@ function addPuzzleToHistory(puzzle, guesses){
 
         <div class="guessCount">
 
-            🎯 Solved in ${guesses} guesses
+            🎯 Solved in ${guesses} guess${guesses === 1 ? "" : "es"}
 
         </div>
 
@@ -1241,6 +1189,7 @@ function addPuzzleToHistory(puzzle, guesses){
     document
     .getElementById("historyList")
     .prepend(entry);
+    updateHistoryHeading();
 
 
 
@@ -1402,6 +1351,10 @@ function saveGameState(){
             puzzles: puzzles,
             currentPuzzle: currentPuzzle,
             currentGuesses: currentGuesses,
+            puzzleSolved,
+            puzzlesSolved,
+            totalGuesses,
+            bestGuess: Number.isFinite(bestGuess) ? bestGuess : null,
             streak: streak,
             bestStreak: bestStreak,
             totalSolved: totalSolved,
@@ -1450,6 +1403,10 @@ function restoreGameState(state){
     puzzles = state.puzzles;
     currentPuzzle = state.currentPuzzle;
     currentGuesses = state.currentGuesses || 0;
+    puzzleSolved = !!state.puzzleSolved;
+    puzzlesSolved = state.puzzlesSolved || 0;
+    totalGuesses = state.totalGuesses || 0;
+    bestGuess = state.bestGuess ?? Infinity;
     streak = state.streak || 0;
     bestStreak = state.bestStreak || 0;
     totalSolved = state.totalSolved || 0;
@@ -1491,11 +1448,14 @@ function restoreGameState(state){
     if(state.historyHTML){
 
         document.getElementById("historyList").innerHTML = state.historyHTML;
+        updateHistoryHeading();
+        historyList.querySelectorAll(".guessCount").forEach(el => el.textContent = el.textContent.replace("Solved in undefined guesses", "Guess count unavailable").replace("Solved in 1 guesses", "Solved in 1 guess"));
 
     }
 
     updateStats();
     updateHintTracker();
+    if (puzzleSolved) nextPuzzle();
 
 }
 
@@ -1680,6 +1640,9 @@ function updateDifficulty(){
 }
 const historyToggle = document.getElementById("historyToggle");
 const historyList = document.getElementById("historyList");
+function updateHistoryHeading() {
+    historyToggle.textContent = `📚 Solved Puzzles (${historyList.children.length}) ${historyList.style.display === "flex" ? "▲" : "▼"}`;
+    }
 
 historyToggle.addEventListener("click", function(){
 
@@ -1689,18 +1652,16 @@ historyToggle.addEventListener("click", function(){
 
         historyList.style.display = "none";
         historyToggle.innerHTML =
-            `📚 Solved Puzzles (${history.length}) ▼`;
+            `📚 Solved Puzzles (${historyList.children.length}) ▼`;
 
     }else{
 
         historyList.style.display = "flex";
         historyToggle.innerHTML =
-            `📚 Solved Puzzles (${history.length}) ▲`;
+            `📚 Solved Puzzles (${historyList.children.length}) ▲`;
 
     }
     
 
-historyToggle.innerHTML =
-    `📚 Solved Puzzles (${history.length}) ▼`;
 
 });

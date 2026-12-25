@@ -47,6 +47,7 @@ if(fs.existsSync(MEMORY_FILE)){
 }
 
 function saveMemory(){
+    if (process.env.VERCEL) return; // Serverless filesystem is read-only.
 
     fs.writeFileSync(
         MEMORY_FILE,
@@ -57,7 +58,7 @@ function saveMemory(){
 
 
 
-app.get("/generate-puzzles", async function(req,res){
+app.get(["/generate-puzzles", "/api/generate-puzzles"], async function(req,res){
 
 
     const forceNew = req.query.new === "true";
@@ -681,7 +682,7 @@ No backticks.`;
 
 
 
-app.listen(PORT,function(){
+if (require.main === module) app.listen(PORT,function(){
 
 
     console.log(
@@ -690,3 +691,5 @@ app.listen(PORT,function(){
 
 
 });
+
+module.exports = app;

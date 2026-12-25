@@ -736,7 +736,7 @@ button:hover{
 
     font-weight:bold;
 
-    text-transform:uppercase;
+    
 
 }
 
@@ -955,3 +955,4 @@ button:hover{
     padding:14px;
 
 }
+@media (max-width: 600px) { body { padding: 8px; } #gameContainer { border-width: 3px; } #instructionsBox { font-size: 14px; line-height: 1.5; } .wordGroup { max-width: 100%; flex-wrap: wrap; white-space: normal; } .letterBox { height: 36px; font-size: 16px; } .key, button { min-height: 44px; touch-action: manipulation; } input { font-size: 16px; } }

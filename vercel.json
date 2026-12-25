@@ -1,0 +1,1 @@
+{"rewrites":[{"source":"/generate-puzzles","destination":"/api/generate-puzzles"}]}
