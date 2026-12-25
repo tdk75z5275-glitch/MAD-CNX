@@ -103,12 +103,13 @@ FORMAT:
 
 [
 {
-"sentence":"The {builder} used a {hammer} to secure a {beam} beside the {scaffold}.","connection":"construction",
+"topic":"School talent show","sentence":"At the show, a {piano}, {guitar}, {violin}, and {drum} filled the room with sound.","connection":"instrument",
 "difficulty":"easy"
 }
 ]
 
 The example is for format only; do not reuse it.
+Every puzzle must include a short "topic": a scene or subject that gives the player direction. It is visible from the start, not a hint button. The topic must differ from the connection and must not state the connection or a hidden word. For example, "School talent show" is a topic for a connection of "instrument".
 Write a specific, coherent scene, not a generic template like "the X near the Y beyond the Z". The completed sentence must be natural and logically plausible, with useful context for each hidden word without revealing the connection.
 Check the sentence with all four answers filled in. If it is awkward, vague, ungrammatical, or nonsensical, rewrite it. Verify the connection clearly applies to all four distinct words.
 
@@ -527,6 +528,12 @@ No backticks.`;
 
 
         puzzles = puzzles.filter(function(puzzle){
+        if (typeof puzzle.topic !== "string" || !puzzle.topic.trim() || puzzle.topic.trim().length > 80 || typeof puzzle.connection !== "string" || typeof puzzle.sentence !== "string") return false;
+        puzzle.topic = puzzle.topic.trim();
+        const topicWords = puzzle.topic.toLowerCase().match(/[a-z]+/g) || [];
+        if (topicWords.includes(puzzle.connection.trim().toLowerCase())) return false;
+        if ((puzzle.sentence.match(/\{([^{}]+)\}/g) || []).some(word => topicWords.includes(word.slice(1, -1).toLowerCase()))) return false;
+
 
 
 

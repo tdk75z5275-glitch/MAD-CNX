@@ -1,4 +1,5 @@
 const GAME_MODE = new URLSearchParams(location.search).get("mode") === "infinite" ? "infinite" : "daily";
+document.documentElement.dataset.gameMode = GAME_MODE;
 const DAILY_DATE = new Date().toISOString().slice(0, 10);
 const STATE_KEY = GAME_MODE === "daily" ? "madConexDailyState" : "madConexState";
 let advanceTimer = null;
@@ -70,8 +71,8 @@ window.onload = async function () {
     if (GAME_MODE === "daily") {
         const today = dailyPuzzleFor(DAILY_DATE);
         if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
-        if (!saved || saved.day !== DAILY_DATE) {
-            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false, hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false };
+        if (!saved || saved.day !== DAILY_DATE || saved.puzzles?.[0]?.sentence !== today.sentence) {
+            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false };
         } else { saved.puzzles = [today]; saved.currentPuzzle = 0; }
     }
 
@@ -118,7 +119,7 @@ window.onload = async function () {
 // Fetch Puzzles from AI
 // =========================
 
-async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); const eligible = data.filter(p => !isDailyPuzzle(p)); if (!eligible.length) throw new Error("No eligible puzzles"); puzzles = eligible.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
+async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); const eligible = data.filter(p => !isDailyPuzzle(p)); if (!eligible.length) throw new Error("No eligible puzzles"); puzzles = eligible.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", topic: "Listening closely", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", topic: "A lively chase", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
 let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuzzles() { if (morePuzzlesPromise) return morePuzzlesPromise; const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); morePuzzlesPromise = (async () => { try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data)) throw new Error("Invalid puzzle data"); const valid = data.filter(p => p && !isDailyPuzzle(p) && typeof p.sentence === "string" && /\{[^{}]+\}/.test(p.sentence) && typeof p.connection === "string" && p.connection.trim()); if (!valid.length) throw new Error("No usable puzzles"); puzzles.push(...valid.map(p => ({ ...p, difficulty: p.difficulty || "easy" }))); saveGameState(); } catch (error) { console.error("Could not load more puzzles:", error); } finally { clearTimeout(timer); morePuzzlesPromise = null; } })(); return morePuzzlesPromise; }
 
 
@@ -165,11 +166,16 @@ function loadPuzzle(){
 
     puzzles[currentPuzzle].answers = answers;
 
+    if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").hidden = GAME_MODE !== "infinite";
+    if(document.getElementById("difficultyBar")) document.getElementById("difficultyBar").hidden = GAME_MODE !== "infinite";
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").textContent =
         "Difficulty: " + puzzles[currentPuzzle].difficulty.toUpperCase();
 
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").className =
         puzzles[currentPuzzle].difficulty.toLowerCase();
+
+    const puzzleTopic = puzzles[currentPuzzle].topic;
+    document.getElementById("puzzleTopic").textContent = typeof puzzleTopic === "string" && puzzleTopic.trim() ? "Topic: " + puzzleTopic.trim() : "Topic unavailable for this puzzle";
 
     document.querySelector(".question").innerHTML = sentence;
 
@@ -214,13 +220,14 @@ function resetTileColor(box){
 
 }
 
+function focusTile(box){ if (!matchMedia("(max-width: 600px)").matches) { box.focus(); return; } box.focus({preventScroll:true}); const rect = box.getBoundingClientRect(); const keyboard = document.getElementById("keyboard").getBoundingClientRect(); const bottom = keyboard.top > 0 && keyboard.top < window.innerHeight ? keyboard.top : window.innerHeight; if (rect.top < 24) window.scrollBy(0, rect.top - 24); else if (rect.bottom > bottom - 12) window.scrollBy(0, rect.bottom - bottom + 12); }
 function focusNextAvailable(boxes, fromIndex){
 
     for(let i = fromIndex + 1; i < boxes.length; i++){
 
         if(!boxes[i].disabled){
 
-            boxes[i].focus();
+            focusTile(boxes[i]);
             return;
 
         }
@@ -235,7 +242,7 @@ function focusPrevAvailable(boxes, fromIndex){
 
         if(!boxes[i].disabled){
 
-            boxes[i].focus();
+            focusTile(boxes[i]);
             return;
 
         }
@@ -262,9 +269,11 @@ function updateActiveBox(){
 function setupLetterBoxes(){
 
     let boxes = document.querySelectorAll(".letterBox");
+    if (matchMedia("(max-width: 600px) and (pointer: coarse)").matches) document.getElementById("connectionGuess").inputMode = "none";
 
 
     boxes.forEach(function(box,index){
+        if (matchMedia("(max-width: 600px) and (pointer: coarse)").matches) box.inputMode = "none";
 
 
         box.addEventListener("input", function(){
@@ -373,7 +382,7 @@ box.addEventListener("focus",function(){
 
 if(firstAvailable){
 
-    firstAvailable.focus();
+    firstAvailable.focus({preventScroll: matchMedia("(max-width: 600px)").matches});
 
     updateActiveBox();
 
@@ -977,6 +986,7 @@ function buildKeyboard(){
 }
 
 function typeLetter(letter){
+    if (document.activeElement.id === "connectionGuess") { const box = document.activeElement; if (!box.disabled && !box.readOnly) { box.setRangeText(letter.toLowerCase(), box.selectionStart, box.selectionEnd, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
 
     if(lastFocusedBox && !lastFocusedBox.disabled){
 
@@ -988,6 +998,7 @@ function typeLetter(letter){
 
 }
 function typeBackspace(){
+    if (document.activeElement.id === "connectionGuess") { const box = document.activeElement; const start = box.selectionStart, end = box.selectionEnd; if (!box.disabled && !box.readOnly && (start !== end || start > 0)) { box.setRangeText("", start === end ? start - 1 : start, end, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
 
     if(!lastFocusedBox) return;
 
@@ -1033,7 +1044,7 @@ function typeBackspace(){
         if(!boxes[i].disabled){
 
 
-            boxes[i].focus();
+            focusTile(boxes[i]);
 
 
             boxes[i].value = "";
@@ -1531,7 +1542,7 @@ function resetPuzzle(){
 
     let first = document.querySelector(".letterBox");
 
-    if(first) first.focus();
+    if(first) first.focus({preventScroll: matchMedia("(max-width: 600px)").matches});
 
     saveGameState();
 

@@ -968,3 +968,22 @@ button:hover{
 #mistakeTracker { margin: .7rem auto; color: #f5dc88; font-weight: 700; }
 #lossResult { max-width: 42rem; margin: .5rem auto; line-height: 1.5; color: #fff; }
 #nextAfterLoss[hidden] { display: none; }
+
+.puzzleTopic {
+  margin: 8px 0 12px;
+  color: #fff;
+  font-size: clamp(14px, 3.5vw, 17px);
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#currentDifficulty[hidden] { display: none; }
+#difficultyBar[hidden] { display: none; }
+
+html[data-game-mode="daily"] .historyEntry .difficultyLabel { display: none; }
+
+@media (max-width: 600px) {
+  #gameContainer { overflow: visible; }
+  #keyboard { position: sticky; bottom: 0; z-index: 10; }
+}
