@@ -956,3 +956,6 @@ button:hover{
 
 }
 @media (max-width: 600px) { body { padding: 8px; } #gameContainer { border-width: 3px; } #instructionsBox { font-size: 14px; line-height: 1.5; } .wordGroup { max-width: 100%; flex-wrap: wrap; white-space: normal; } .letterBox { height: 36px; font-size: 16px; } .key, button { min-height: 44px; touch-action: manipulation; } input { font-size: 16px; } }
+#feedbackDetails { color: #fff; width: fit-content; max-width: 100%; margin: 8px auto; text-align: left; }
+#feedbackDetails summary { cursor: pointer; padding: 12px; border: 1px solid #ae80ff; }
+#letterFeedback { line-height: 1.5; padding: 8px 12px; }

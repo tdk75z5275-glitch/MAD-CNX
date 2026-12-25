@@ -68,7 +68,8 @@
             </button>
 
 
-            <div id="statusMessage"></div>
+            <div id="statusMessage" role="status"></div>
+            <details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
 
 
 
@@ -112,6 +113,7 @@
 
             <input 
                 id="connectionGuess"
+                aria-label="Connection guess"
                 type="text"
                 autocomplete="off"
                 autocorrect="off"
@@ -134,6 +136,7 @@
 
 
 
+            <div id="connectionStatus" role="status"></div>
             <div id="connectionHintText"></div>
 
 

@@ -46,7 +46,8 @@
             Submit Words
         </button>
 
-        <div id="statusMessage"></div>
+        <div id="statusMessage" role="status"></div>
+        <details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
 
         <div id="puzzleControls">
 
@@ -75,6 +76,7 @@
 
         <input 
             id="connectionGuess"
+            aria-label="Connection guess"
             type="text"
             placeholder="Enter connection">
 
@@ -86,6 +88,7 @@
             💡 Hint
         </button>
 
+        <div id="connectionStatus" role="status"></div>
         <div id="connectionHintText"></div>
 
     </div>

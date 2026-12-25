@@ -112,6 +112,7 @@ let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuz
 
 function loadPuzzle(){
 
+    document.getElementById("connectionStatus").textContent = "";
     let sentence = puzzles[currentPuzzle].sentence;
 
     let answers = [];
@@ -135,6 +136,7 @@ function loadPuzzle(){
                         autocapitalize="none"
                         spellcheck="false"
                         inputmode="none"
+                        aria-label="Word ${answers.length}, letter ${i + 1} of ${word.length}"
                         id="word${answers.length-1}_letter${i}">`;
 
         }
@@ -147,15 +149,16 @@ function loadPuzzle(){
 
     puzzles[currentPuzzle].answers = answers;
 
-    document.getElementById("currentDifficulty").textContent =
+    if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").textContent =
         "Difficulty: " + puzzles[currentPuzzle].difficulty.toUpperCase();
 
-    document.getElementById("currentDifficulty").className =
+    if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").className =
         puzzles[currentPuzzle].difficulty.toLowerCase();
 
     document.querySelector(".question").innerHTML = sentence;
 
     setupLetterBoxes();
+    renderTileFeedback();
 
     updateHintTracker();
 
@@ -167,6 +170,22 @@ function loadPuzzle(){
 // Letter Box Helpers
 // =========================
 
+function setTileStatus(box, status){
+    const base = box.dataset.baseLabel || box.getAttribute("aria-label");
+    box.dataset.baseLabel = base;
+    box.dataset.status = status;
+    const description = status === "correct" ? "correct spot" : status === "present" ? "wrong spot" : status === "wrong" ? "not in the word" : "";
+    box.title = description;
+    box.setAttribute("aria-label", base + (description ? ", " + description : ""));
+    renderTileFeedback();
+}
+function renderTileFeedback(){
+    const details = document.getElementById("feedbackDetails");
+    const output = document.getElementById("letterFeedback");
+    const scored = Array.from(document.querySelectorAll(".letterBox")).filter(box => box.dataset.status && box.value).map(box => box.dataset.baseLabel + ": " + box.value.toUpperCase() + " — " + box.title);
+    details.hidden = scored.length === 0;
+    output.textContent = scored.join(" · ");
+}
 function resetTileColor(box){
 
     box.classList.remove(
@@ -175,7 +194,7 @@ function resetTileColor(box){
         "present"
     );
 
-    box.dataset.status = "";
+    setTileStatus(box, "");
 
 }
 
@@ -263,12 +282,7 @@ function setupLetterBoxes(){
 
 
 
-            if(this.value === ""){
-
-                resetTileColor(this);
-
-            }
-
+            resetTileColor(this);
 
 
             if(this.value !== ""){
@@ -354,6 +368,7 @@ if(firstAvailable){
 
 async function checkAnswers() {
 
+    document.getElementById("statusMessage").textContent = "";
     currentGuesses++;
 
     let allCorrect = true;
@@ -551,7 +566,7 @@ async function checkAnswers() {
 
                 box.classList.add(status);
 
-                box.dataset.status = status;
+                setTileStatus(box, status);
 
 
 
@@ -579,7 +594,7 @@ async function checkAnswers() {
             setTimeout(function(){
 
 
-                updateKeyboardColors(letter);
+                refreshKeyboard();
 
 
 
@@ -693,6 +708,7 @@ function checkConnection(){
     if(connectionsMatch(guess, puzzles[currentPuzzle].connection)){
 
     box.classList.add("connectionCorrect");
+    document.getElementById("connectionStatus").textContent = "Correct connection!";
 
 
     // Update stats
@@ -731,6 +747,7 @@ function checkConnection(){
     else{
 
         box.classList.add("connectionWrong");
+        document.getElementById("connectionStatus").textContent = "Not quite. Try again.";
         streak = 0;
         updateStats();
         saveGameState();
@@ -963,17 +980,6 @@ function typeBackspace(){
 
 
 
-    function clearWrongOnly(box){
-
-        if(box.classList.contains("wrong")){
-
-            box.classList.remove("wrong");
-
-            box.dataset.status = "";
-
-        }
-
-    }
 
 
 
@@ -984,8 +990,8 @@ function typeBackspace(){
         lastFocusedBox.value = "";
 
 
-        // Remove only gray
-        clearWrongOnly(lastFocusedBox);
+
+        resetTileColor(lastFocusedBox);
 
 
         refreshKeyboard();
@@ -1012,8 +1018,8 @@ function typeBackspace(){
             boxes[i].value = "";
 
 
-            // Remove only gray
-            clearWrongOnly(boxes[i]);
+
+            resetTileColor(boxes[i]);
 
 
             lastFocusedBox = boxes[i];
@@ -1429,7 +1435,7 @@ function restoreGameState(state){
         if(saved.status){
 
             box.classList.add(saved.status);
-            box.dataset.status = saved.status;
+            setTileStatus(box, saved.status);
 
         }
 
@@ -1466,6 +1472,7 @@ function restoreGameState(state){
 
 function resetPuzzle(){
 
+    document.getElementById("connectionStatus").textContent = "";
     let boxes = document.querySelectorAll(".letterBox");
 
     boxes.forEach(function(box){
@@ -1523,7 +1530,7 @@ function revealBoxAnswer(box){
 
     box.classList.remove("correct", "wrong", "present");
     box.classList.add("correct");
-    box.dataset.status = "correct";
+    setTileStatus(box, "correct");
     box.disabled = true;
 
 }
