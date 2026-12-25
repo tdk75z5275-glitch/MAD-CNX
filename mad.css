@@ -959,3 +959,8 @@ button:hover{
 #feedbackDetails { color: #fff; width: fit-content; max-width: 100%; margin: 8px auto; text-align: left; }
 #feedbackDetails summary { cursor: pointer; padding: 12px; border: 1px solid #ae80ff; }
 #letterFeedback { line-height: 1.5; padding: 8px 12px; }
+.modeTabs { display:flex; justify-content:center; gap:8px; margin:12px 0 4px; }
+.modeTabs a { padding:8px 20px; border:1px solid #777; border-radius:8px; color:inherit; text-decoration:none; }
+.modeTabs a[aria-current="page"] { background:#2d7d46; color:white; border-color:#2d7d46; }
+#modeLabel { text-align:center; font-size:.9em; margin-bottom:12px; }
+.modeTabs a, #modeLabel { color: #eee; }

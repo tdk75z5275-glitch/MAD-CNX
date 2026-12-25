@@ -103,12 +103,14 @@ FORMAT:
 
 [
 {
-"sentence":"The {word} goes with the {word} near the {word} during the {word}.",
-"connection":"category",
+"sentence":"The {builder} used a {hammer} to secure a {beam} beside the {scaffold}.","connection":"construction",
 "difficulty":"easy"
 }
 ]
 
+The example is for format only; do not reuse it.
+Write a specific, coherent scene, not a generic template like "the X near the Y beyond the Z". The completed sentence must be natural and logically plausible, with useful context for each hidden word without revealing the connection.
+Check the sentence with all four answers filled in. If it is awkward, vague, ungrammatical, or nonsensical, rewrite it. Verify the connection clearly applies to all four distinct words.
 
 
 PUZZLE REQUIREMENTS:

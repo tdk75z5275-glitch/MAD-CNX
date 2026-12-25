@@ -1,3 +1,9 @@
+const GAME_MODE = new URLSearchParams(location.search).get("mode") === "infinite" ? "infinite" : "daily";
+const DAILY_DATE = new Date().toISOString().slice(0, 10);
+const STATE_KEY = GAME_MODE === "daily" ? "madConexDailyState" : "madConexState";
+let advanceTimer = null;
+let scoredCurrent = false;
+
 // =========================
 // Game Variables
 // =========================
@@ -57,7 +63,17 @@ window.onload = async function () {
 
     buildKeyboard();
 
+    document.getElementById(GAME_MODE + "Tab").setAttribute("aria-current", "page");
+    document.getElementById("modeLabel").textContent = GAME_MODE === "daily" ? "Daily · " + DAILY_DATE + " (UTC)" : "Infinite · keep playing";
     let saved = loadGameState();
+    if (GAME_MODE === "infinite" && saved && Array.isArray(saved.puzzles)) { const index = saved.currentPuzzle || 0; const current = saved.puzzles[index]; saved.puzzles = saved.puzzles.slice(0, index + 1).concat(saved.puzzles.slice(index + 1).filter(p => !isDailyPuzzle(p))); if (isDailyPuzzle(current)) { await loadPuzzlesFromAI(); Object.assign(saved, { puzzles, currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false, hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false }); } }
+    if (GAME_MODE === "daily") {
+        const today = dailyPuzzleFor(DAILY_DATE);
+        if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
+        if (!saved || saved.day !== DAILY_DATE) {
+            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false, hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false };
+        } else { saved.puzzles = [today]; saved.currentPuzzle = 0; }
+    }
 
     if(saved && Array.isArray(saved.puzzles) && saved.puzzles.length > 0){
 
@@ -79,7 +95,7 @@ window.onload = async function () {
     if(e.key !== "Enter"){
         return;
     }
-
+    if (document.activeElement.closest("a, button, summary")) return;
     e.preventDefault();
 
     if(document.activeElement.id === "connectionGuess"){
@@ -102,8 +118,8 @@ window.onload = async function () {
 // Fetch Puzzles from AI
 // =========================
 
-async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); puzzles = data.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "I can {hear} you with my {ear}.", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse}.", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
-let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuzzles() { if (morePuzzlesPromise) return morePuzzlesPromise; const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); morePuzzlesPromise = (async () => { try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data)) throw new Error("Invalid puzzle data"); const valid = data.filter(p => p && typeof p.sentence === "string" && /\{[^{}]+\}/.test(p.sentence) && typeof p.connection === "string" && p.connection.trim()); if (!valid.length) throw new Error("No usable puzzles"); puzzles.push(...valid.map(p => ({ ...p, difficulty: p.difficulty || "easy" }))); saveGameState(); } catch (error) { console.error("Could not load more puzzles:", error); } finally { clearTimeout(timer); morePuzzlesPromise = null; } })(); return morePuzzlesPromise; }
+async function loadPuzzlesFromAI() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000); try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data) || !data.length) throw new Error("Invalid puzzle data"); const eligible = data.filter(p => !isDailyPuzzle(p)); if (!eligible.length) throw new Error("No eligible puzzles"); puzzles = eligible.map(p => ({ ...p, difficulty: p.difficulty || "easy" })); } catch (error) { console.error("Falling back to default puzzles:", error); puzzles = [{ sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", connection: "hearing", difficulty: "easy" }, { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", connection: "animals", difficulty: "easy" }]; } finally { clearTimeout(timer); } }
+let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuzzles() { if (morePuzzlesPromise) return morePuzzlesPromise; const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); morePuzzlesPromise = (async () => { try { const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal }); if (!response.ok) throw new Error("Puzzle request failed"); const data = await response.json(); if (!Array.isArray(data)) throw new Error("Invalid puzzle data"); const valid = data.filter(p => p && !isDailyPuzzle(p) && typeof p.sentence === "string" && /\{[^{}]+\}/.test(p.sentence) && typeof p.connection === "string" && p.connection.trim()); if (!valid.length) throw new Error("No usable puzzles"); puzzles.push(...valid.map(p => ({ ...p, difficulty: p.difficulty || "easy" }))); saveGameState(); } catch (error) { console.error("Could not load more puzzles:", error); } finally { clearTimeout(timer); morePuzzlesPromise = null; } })(); return morePuzzlesPromise; }
 
 
 // =========================
@@ -711,7 +727,15 @@ function checkConnection(){
     document.getElementById("connectionStatus").textContent = "Correct connection!";
 
 
-    // Update stats
+    if (scoredCurrent) {
+            puzzleSolved = true;
+            document.getElementById("connectionStatus").textContent = "Solved again!";
+            saveGameState();
+            if (GAME_MODE === "infinite") advanceTimer = setTimeout(nextPuzzle, 800);
+            return;
+        }
+        scoredCurrent = true;
+        // Update stats
     streak++;
 
     totalSolved++;
@@ -737,11 +761,7 @@ function checkConnection(){
     saveGameState();
 
 
-    setTimeout(function(){
-
-        nextPuzzle();
-
-    },800);
+    if (GAME_MODE === "infinite") advanceTimer = setTimeout(nextPuzzle, 800); else document.getElementById("connectionStatus").textContent = "Daily puzzle solved! Come back tomorrow.";
 
 }
     else{
@@ -763,6 +783,7 @@ async function nextPuzzle(){
 
     currentPuzzle++;
     puzzleSolved = false;
+    scoredCurrent = false;
     
     hintsUsedCurrent = 0;
     updateHintTracker();
@@ -1358,6 +1379,8 @@ function saveGameState(){
             currentPuzzle: currentPuzzle,
             currentGuesses: currentGuesses,
             puzzleSolved,
+            scoredCurrent,
+            day: GAME_MODE === "daily" ? DAILY_DATE : null,
             puzzlesSolved,
             totalGuesses,
             bestGuess: Number.isFinite(bestGuess) ? bestGuess : null,
@@ -1374,7 +1397,7 @@ function saveGameState(){
             historyHTML: document.getElementById("historyList").innerHTML
         };
 
-        localStorage.setItem("madConexState", JSON.stringify(state));
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
 
     }catch(error){
 
@@ -1386,7 +1409,7 @@ function saveGameState(){
 
 function loadGameState(){
 
-    let raw = localStorage.getItem("madConexState");
+    let raw = localStorage.getItem(STATE_KEY);
 
     if(!raw) return null;
 
@@ -1410,6 +1433,7 @@ function restoreGameState(state){
     currentPuzzle = state.currentPuzzle;
     currentGuesses = state.currentGuesses || 0;
     puzzleSolved = !!state.puzzleSolved;
+    scoredCurrent = !!state.scoredCurrent || puzzleSolved;
     puzzlesSolved = state.puzzlesSolved || 0;
     totalGuesses = state.totalGuesses || 0;
     bestGuess = state.bestGuess ?? Infinity;
@@ -1461,7 +1485,8 @@ function restoreGameState(state){
 
     updateStats();
     updateHintTracker();
-    if (puzzleSolved) nextPuzzle();
+    if (puzzleSolved && GAME_MODE === "infinite") nextPuzzle();
+    if (puzzleSolved && GAME_MODE === "daily") document.getElementById("connectionStatus").textContent = "Daily puzzle solved! Come back tomorrow.";
 
 }
 
@@ -1471,6 +1496,9 @@ function restoreGameState(state){
 // =========================
 
 function resetPuzzle(){
+    clearTimeout(advanceTimer);
+    advanceTimer = null;
+    puzzleSolved = false;
 
     document.getElementById("connectionStatus").textContent = "";
     let boxes = document.querySelectorAll(".letterBox");
