@@ -12,7 +12,15 @@
   next.textContent = "Next Puzzle";
   next.hidden = true;
   document.getElementById("statusMessage").after(tracker, result, next);
-  document.getElementById("instructionsBox")?.insertAdjacentHTML("beforeend", `<br>Submit one or more finished words in any order. Correct words lock in for free. You have ${MAX_MISTAKES} mistakes. Each submission with a new wrong word costs one, as does a wrong connection. Unfinished or invalid words don’t count.`);
+  const instructions = document.getElementById("instructionsBox");
+  if (instructions) instructions.innerHTML = `
+    <strong>How to play</strong> · Use the topic and sentence to fill in the blanks.
+    Submit one or more words in any order with Enter or Submit Words. Correct letters lock in.
+    <br>🟩 Right spot &nbsp; 🟨 Right letter, wrong spot &nbsp; ⬛ Not in this word or an extra copy
+    <br><strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is green.
+    <br><strong>${MAX_MISTAKES} mistakes</strong> · Each submission with a new wrong word costs one.
+    Correct, unfinished, invalid and unchanged words cost nothing.
+    <br>Once all four words are green, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;
   const update = () => { tracker.textContent = `Mistakes left: ${Math.max(0, MAX_MISTAKES - mistakes)} / ${MAX_MISTAKES}`; };
   function freeze(on) {
     document.querySelectorAll(".letterBox").forEach(box => { box.readOnly = on; });
@@ -108,8 +116,10 @@
       saveGameState();
       await animation;
       if (!lost) {
-        if (showConnectionIfReady()) saveGameState();
-        else if (lastFocusedBox?.disabled) focusTile(document.querySelector(".letterBox:not(:disabled)"));
+        if (!showConnectionIfReady() && lastFocusedBox?.disabled) {
+          focusTile(document.querySelector(".letterBox:enabled"));
+        }
+        saveGameState();
       }
     } catch (error) {
       status.textContent = "Could not check the words. Try again.";

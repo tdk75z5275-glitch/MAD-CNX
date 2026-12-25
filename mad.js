@@ -23,6 +23,7 @@ let bestGuess = Infinity;
 let currentPuzzle = 0;
 let puzzleSolved = false;
 let lastFocusedBox = null;
+let wordClues = [];
 
 let puzzles = [];
 
@@ -74,7 +75,7 @@ window.onload = async function () {
         const today = dailyPuzzleFor(DAILY_DATE);
         if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
         if (!saved || saved.day !== DAILY_DATE || saved.puzzles?.[0]?.sentence !== today.sentence) {
-            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, boxStates: [], connectionBoxVisible: false };
+            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, wordClues: [], activeBoxId: null, boxStates: [], connectionBoxVisible: false };
         } else { saved.puzzles = [today]; saved.currentPuzzle = 0; }
     }
 
@@ -200,6 +201,7 @@ async function prepareInfiniteSave(saved) {
         ...saved, puzzles: upcoming.length ? upcoming : await fetchInfinitePuzzles(8000),
         currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false,
         hintsUsedCurrent: 0, connHintsUsed: 0, mistakes: 0, lost: false, limitPuzzle: null,
+        wordClues: [], activeBoxId: null,
         boxStates: [], connectionBoxVisible: false
     };
 }
@@ -254,7 +256,7 @@ function loadPuzzle(){
 
         answers.push(word.toLowerCase());
 
-        let html = `<span class="wordGroup">`;
+        let html = `<span class="wordGroup" data-word="${answers.length - 1}">`;
 
         for(let i = 0; i < word.length; i++){
 
@@ -281,6 +283,8 @@ function loadPuzzle(){
     });
 
     puzzles[currentPuzzle].answers = answers;
+    wordClues = answers.map(() => ({}));
+    lastFocusedBox = null;
 
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").hidden = GAME_MODE !== "infinite";
     if(document.getElementById("difficultyBar")) document.getElementById("difficultyBar").hidden = GAME_MODE !== "infinite";
@@ -311,7 +315,7 @@ function setTileStatus(box, status){
     const base = box.dataset.baseLabel || box.getAttribute("aria-label");
     box.dataset.baseLabel = base;
     box.dataset.status = status;
-    const description = status === "correct" ? "correct spot" : status === "present" ? "wrong spot" : status === "wrong" ? "not in the word" : "";
+    const description = status === "correct" ? "correct spot" : status === "present" ? "wrong spot" : status === "wrong" ? "not in this word or an extra copy" : "";
     box.title = description;
     box.setAttribute("aria-label", base + (description ? ", " + description : ""));
     renderTileFeedback();
@@ -335,7 +339,27 @@ function resetTileColor(box){
 
 }
 
-function focusTile(box){ if (!matchMedia("(max-width: 600px)").matches) { box.focus(); return; } box.focus({preventScroll:true}); const rect = box.getBoundingClientRect(); const keyboard = document.getElementById("keyboard").getBoundingClientRect(); const bottom = keyboard.top > 0 && keyboard.top < window.innerHeight ? keyboard.top : window.innerHeight; if (rect.top < 24) window.scrollBy(0, rect.top - 24); else if (rect.bottom > bottom - 12) window.scrollBy(0, rect.bottom - bottom + 12); }
+function selectBox(box) {
+    const changedWord = lastFocusedBox?.parentElement !== box?.parentElement;
+    lastFocusedBox?.classList.remove("active");
+    lastFocusedBox = box;
+    box?.classList.add("active");
+    if (changedWord) refreshKeyboard();
+}
+
+function focusTile(box, preventScroll = false) {
+    // Programmatic focus may not fire a focus event in an inactive tab.
+    selectBox(box);
+    const mobile = matchMedia("(max-width: 600px)").matches;
+    box.focus({ preventScroll: mobile || preventScroll });
+    if (!mobile || preventScroll) return;
+    const rect = box.getBoundingClientRect();
+    const keyboard = document.getElementById("keyboard").getBoundingClientRect();
+    const bottom = keyboard.top > 0 && keyboard.top < window.innerHeight ? keyboard.top : window.innerHeight;
+    if (rect.top < 24) window.scrollBy(0, rect.top - 24);
+    else if (rect.bottom > bottom - 12) window.scrollBy(0, rect.bottom - bottom + 12);
+}
+
 function focusNextAvailable(boxes, fromIndex){
 
     for(let i = fromIndex + 1; i < boxes.length; i++){
@@ -365,22 +389,6 @@ function focusPrevAvailable(boxes, fromIndex){
     }
 
 }
-function updateActiveBox(){
-
-    document.querySelectorAll(".letterBox").forEach(function(box){
-
-        box.classList.remove("active");
-
-    });
-
-    if(document.activeElement.classList.contains("letterBox")){
-
-        document.activeElement.classList.add("active");
-
-    }
-
-}
-
 function setupLetterBoxes(){
 
     let boxes = document.querySelectorAll(".letterBox");
@@ -476,35 +484,11 @@ function setupLetterBoxes(){
 
 
 
-box.addEventListener("focus",function(){
-
-    lastFocusedBox = box;
-
-    updateActiveBox();
-
-});
-
-
-
+        box.addEventListener("focus", () => selectBox(box));
     });
 
-
-
-
-    let firstAvailable = Array.from(boxes)
-    .find(box => !box.disabled);
-
-
-
-if(firstAvailable){
-
-    firstAvailable.focus({preventScroll: matchMedia("(max-width: 600px)").matches});
-
-    updateActiveBox();
-
-}
-
-
+    const first = Array.from(boxes).find(box => !box.disabled);
+    if (first) focusTile(first, true);
 }
 
 // A tile loses its status when edited. Skip unchanged guesses (including
@@ -561,6 +545,7 @@ function revealWords(words) {
             setTimeout(() => box.classList.add(status), delay + flipDuration / 2);
             delay += stagger;
         });
+        rememberClues(boxes[0].closest(".wordGroup"));
     }
 
     return new Promise(resolve => setTimeout(() => {
@@ -570,6 +555,11 @@ function revealWords(words) {
             box.classList.add("shake");
             setTimeout(() => box.classList.remove("shake"), 400);
         }
+        // Typing a final letter can auto-advance into a different word.
+        // Bring the player back to the guess that needs work.
+        if (misses.length) {
+            focusTile(misses.includes(lastFocusedBox) ? lastFocusedBox : misses[0]);
+        }
         refreshKeyboard();
         resolve();
     }, delay - stagger + flipDuration));
@@ -578,7 +568,7 @@ function revealWords(words) {
 function showConnectionIfReady() {
     if (document.querySelector(".letterBox:not(:disabled)")) return false;
     document.getElementById("connectionBox").style.display = "block";
-    resetKeyboardColors();
+    selectBox(null);
     return true;
 }
 
@@ -706,7 +696,6 @@ async function nextPuzzle(){
     connHintsUsed = 0;
 
 
-    resetKeyboard();
     loadPuzzle();
 
     saveGameState();
@@ -727,6 +716,11 @@ function buildKeyboard(){
     let keyboard = document.getElementById("keyboard");
 
     keyboard.innerHTML = "";
+    const label = document.createElement("strong");
+    label.id = "keyboardLabel";
+    label.setAttribute("aria-live", "polite");
+    label.style.cssText = "text-align:center;color:#d7baff;font-size:14px;line-height:1.2";
+    keyboard.appendChild(label);
 
 
 
@@ -933,7 +927,7 @@ function typeBackspace(){
             resetTileColor(boxes[i]);
 
 
-            lastFocusedBox = boxes[i];
+
 
 
             refreshKeyboard();
@@ -953,91 +947,53 @@ function typeBackspace(){
 
 
 
-function refreshKeyboard(){
-
-
-    let keyboardState = {};
-
-
-
-    document.querySelectorAll(".letterBox")
-    .forEach(function(box){
-
-
-        let letter = box.value.toLowerCase();
-
-
-        if(letter === "") return;
-
-
-
-        let status = box.dataset.status;
-
-
-
-        if(!status) return;
-
-
-
-        if(
-            !keyboardState[letter] ||
-            status === "correct" ||
-            (status === "present" && keyboardState[letter] === "wrong")
-        ){
-
-            keyboardState[letter] = status;
-
-        }
-
-
-    });
-
-
-
-
-
-    for(let letter in keyboardState){
-
-
-        let key =
-        document.getElementById(
-            "key_" + letter.toUpperCase()
-        );
-
-
-        if(!key) continue;
-
-
-
-        key.classList.remove(
-            "correct",
-            "present",
-            "wrong"
-        );
-
-
-
-        key.classList.add(
-            keyboardState[letter]
-        );
-
-
+// Each count is the most copies of a letter confirmed by a single guess.
+// A gray letter counts as zero. Editing the tiles must not erase these clues.
+function rememberClues(group) {
+    const clues = wordClues[group.dataset.word];
+    const counts = {};
+    for (const box of group.querySelectorAll(".letterBox")) {
+        const letter = box.value.toLowerCase();
+        if (!box.dataset.status || !letter) continue;
+        counts[letter] = (counts[letter] || 0) + (box.dataset.status === "wrong" ? 0 : 1);
     }
-
-
+    for (const [letter, count] of Object.entries(counts)) {
+        clues[letter] = Math.max(clues[letter] || 0, count);
+    }
 }
 
+function refreshKeyboard() {
+    const group = lastFocusedBox?.closest(".wordGroup");
+    const label = document.getElementById("keyboardLabel");
+    const index = Number(group?.dataset.word);
+    const clues = wordClues[index];
+    const placed = {};
+    if (group && clues) {
+        for (const box of group.querySelectorAll(".letterBox:disabled")) {
+            if (box.dataset.status !== "correct") continue;
+            const letter = box.value.toLowerCase();
+            placed[letter] = (placed[letter] || 0) + 1;
+        }
+    }
 
-function resetKeyboardColors(){
+    const title = clues ? `Word ${index + 1} of ${wordClues.length}` : "Connection";
+    if (label.textContent !== title) label.textContent = title;
 
-    let keys = document.querySelectorAll(".key");
-
-    keys.forEach(function(key){
-
+    for (const key of document.querySelectorAll("#keyboard .key[id]")) {
+        const letter = key.textContent.toLowerCase();
+        const count = clues?.[letter];
+        const locked = placed[letter] || 0;
+        // Yellow wins if another confirmed copy is still out of place.
+        let status = "";
+        if (count > locked) status = "present";
+        else if (locked) status = "correct";
+        else if (count === 0) status = "wrong";
         key.classList.remove("correct", "present", "wrong");
-
-    });
-
+        if (status) key.classList.add(status);
+        const hint = status === "present" ? "still needs a spot" :
+            status === "correct" ? "in place" : status === "wrong" ? "not in this word" : "";
+        key.setAttribute("aria-label", hint ? key.textContent + ", " + hint : key.textContent);
+    }
 }
 
 
@@ -1192,22 +1148,6 @@ function updateStats(){
 }
 
 
-function resetKeyboard(){
-
-    let keys = document.querySelectorAll(".key");
-
-
-    keys.forEach(function(key){
-
-        key.classList.remove(
-            "correct",
-            "present",
-            "wrong"
-        );
-
-    });
-
-}
 function getDifficultyClass(difficulty){
 
     if(difficulty === "easy"){
@@ -1282,6 +1222,8 @@ function saveGameState(){
             connHintsUsed: connHintsUsed,
             connHintsUsedTotal: connHintsUsedTotal,
             boxStates: boxStates,
+            wordClues,
+            activeBoxId: lastFocusedBox?.id,
             connectionBoxVisible:
                 document.getElementById("connectionBox").style.display === "block",
             historyHTML: document.getElementById("historyList").innerHTML
@@ -1355,13 +1297,21 @@ function restoreGameState(state){
 
     });
 
-    refreshKeyboard();
-
+    // Older saves contain only tile feedback. Recover their known clues too.
+    const groups = document.querySelectorAll(".wordGroup");
+    groups.forEach((group, index) => {
+        wordClues[index] = { ...state.wordClues?.[index] };
+        if (!state.wordClues?.[index]) rememberClues(group);
+    });
     if (!state.lost || state.connectionBoxVisible) {
         if (!showConnectionIfReady()) {
-            document.querySelector(".letterBox:not(:disabled)").focus({ preventScroll: true });
+            const savedBox = document.getElementById(state.activeBoxId);
+            const target = savedBox?.matches(".letterBox:enabled") ? savedBox :
+                document.querySelector(".letterBox:enabled");
+            focusTile(target, true);
         }
     }
+    refreshKeyboard();
 
     if(state.historyHTML){
 
@@ -1414,12 +1364,13 @@ function resetPuzzle(){
 
     document.getElementById("statusMessage").textContent = "";
 
-    resetKeyboard();
+    wordClues = puzzles[currentPuzzle].answers.map(() => ({}));
     updateHintTracker();
 
     let first = document.querySelector(".letterBox");
 
-    if(first) first.focus({preventScroll: matchMedia("(max-width: 600px)").matches});
+    if (first) focusTile(first, true);
+    refreshKeyboard();
 
     saveGameState();
 
@@ -1473,10 +1424,14 @@ function useHint(){
 
     }
 
-    refreshKeyboard();
     updateHintTracker();
-
-    showConnectionIfReady();
+    if (!showConnectionIfReady()) {
+        const group = lastFocusedBox?.closest(".wordGroup");
+        if (lastFocusedBox?.disabled) {
+            focusTile(group.querySelector(".letterBox:enabled") || document.querySelector(".letterBox:enabled"));
+        }
+        refreshKeyboard();
+    }
 
     saveGameState();
 
