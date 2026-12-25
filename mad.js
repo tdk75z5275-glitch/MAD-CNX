@@ -128,6 +128,7 @@ let morePuzzlesPromise = null; let advancingPuzzle = false; function loadMorePuz
 // =========================
 
 function loadPuzzle(){
+    document.getElementById("statusMessage").textContent = "";
 
     document.getElementById("connectionStatus").textContent = "";
     let sentence = puzzles[currentPuzzle].sentence;
@@ -280,6 +281,7 @@ function setupLetterBoxes(){
 
 
             // Clear message when player starts a new guess
+            document.getElementById("statusMessage").textContent = "";
             let message = document.getElementById("messageBox");
 
             if(message){
@@ -391,316 +393,79 @@ if(firstAvailable){
 
 }
 
-async function checkAnswers() {
+// A tile loses its status when edited. Skip unchanged guesses (including
+// previous misses) so they never cost another mistake on a later submit.
+function pendingWords() {
+    const answers = puzzles[currentPuzzle].answers;
+    const words = [];
+    document.querySelectorAll(".wordGroup").forEach((group, index) => {
+        const boxes = Array.from(group.querySelectorAll(".letterBox"));
+        if (boxes.some(box => !box.value)) return;
+        if (!boxes.some(box => !box.disabled && !box.dataset.status)) return;
+        const guess = boxes.map(box => box.value).join("").toLowerCase();
+        words.push({ boxes, guess, answer: answers[index] });
+    });
+    return words;
+}
 
-    document.getElementById("statusMessage").textContent = "";
-    currentGuesses++;
+function scoreLetters(guess, answer) {
+    const result = Array(answer.length).fill("wrong");
+    const remaining = {};
+    // Reserve exact matches first, so duplicate letters only count once per occurrence.
+    for (let i = 0; i < answer.length; i++) {
+        if (guess[i] === answer[i]) result[i] = "correct";
+        else remaining[answer[i]] = (remaining[answer[i]] || 0) + 1;
+    }
+    for (let i = 0; i < guess.length; i++) {
+        if (result[i] !== "correct" && remaining[guess[i]] > 0) {
+            result[i] = "present";
+            remaining[guess[i]]--;
+        }
+    }
+    return result;
+}
 
-    let allCorrect = true;
+function revealWords(words) {
     let delay = 0;
-
     const flipDuration = 600;
-    const staggerStep = 300;
-
-
-    for (let w = 0; w < puzzles[currentPuzzle].answers.length; w++) {
-
-
-        let answer = puzzles[currentPuzzle].answers[w];
-
-        let guess = "";
-
-
-        // Build guessed word
-        for (let i = 0; i < answer.length; i++) {
-
-            guess += document
-                .getElementById(`word${w}_letter${i}`)
-                .value
-                .toLowerCase();
-
-        }
-
-
-
-        // Make sure word is filled
-        if(guess.length !== answer.length){
-
-            document.getElementById("statusMessage").textContent =
-            "Finish the word first";
-
-            currentGuesses--;
-
-            return;
-
-        }
-
-
-
-        // Check real word
-        let validWord = await isRealWord(guess);
-
-
-        if(!validWord){
-
-
-            let boxes = [];
-
-
-            for(let i = 0; i < answer.length; i++){
-
-                boxes.push(
-                    document.getElementById(
-                        `word${w}_letter${i}`
-                    )
-                );
-
-            }
-
-
-
-            boxes.forEach(function(box){
-
-
-                box.classList.add("shake");
-
-
-                setTimeout(function(){
-
-                    box.classList.remove("shake");
-
-                },400);
-
-
-            });
-
-
-
-            document.getElementById("statusMessage").textContent =
-            `"${guess}" is not a real word`;
-
-
-            currentGuesses--;
-
-            return;
-
-        }
-
-
-
-
-        let result = new Array(answer.length).fill("wrong");
-
-        let letterPool = {};
-
-
-
-        // Count answer letters
-        for(let i = 0; i < answer.length; i++){
-
-            let letter = answer[i];
-
-            letterPool[letter] =
-            (letterPool[letter] || 0) + 1;
-
-        }
-
-
-
-
-        // Green first
-        for(let i = 0; i < answer.length; i++){
-
-
-            if(guess[i] === answer[i]){
-
-
-                result[i] = "correct";
-
-                letterPool[guess[i]]--;
-
-            }
-
-        }
-
-
-
-
-        // Yellow second
-        for(let i = 0; i < answer.length; i++){
-
-
-            if(result[i] === "correct") continue;
-
-
-            let letter = guess[i];
-
-
-            if(letterPool[letter] > 0){
-
-
-                result[i] = "present";
-
-                letterPool[letter]--;
-
-            }
-
-        }
-
-
-
-
-
-        // Apply tile results
-        for(let i = 0; i < answer.length; i++){
-
-
-            let box =
-            document.getElementById(
-                `word${w}_letter${i}`
-            );
-
-
-            let status = result[i];
-
-            let letter = guess[i];
-
-
-
-            box.classList.remove(
-                "correct",
-                "wrong",
-                "present",
-                "flip"
-            );
-
-
+    const stagger = 300;
+    const misses = [];
+
+    for (const { boxes, guess, answer } of words) {
+        const scores = scoreLetters(guess, answer);
+        boxes.forEach((box, i) => {
+            if (box.disabled) return;
+            const status = scores[i];
+            // Save the whole result together, even if the page reloads mid-flip.
+            box.disabled = status === "correct";
+            setTileStatus(box, status);
+            if (!box.disabled) misses.push(box);
+            box.classList.remove("correct", "present", "wrong", "flip", "shake");
             void box.offsetWidth;
-
-
-            box.style.animationDelay =
-            delay + "ms";
-
-
+            box.style.animationDelay = delay + "ms";
             box.classList.add("flip");
-
-
-
-            setTimeout(function(){
-
-
-                box.classList.add(status);
-
-                setTileStatus(box, status);
-
-
-
-                if(status === "correct"){
-
-
-                    box.disabled = true;
-
-
-                }
-                else{
-
-
-                    allCorrect = false;
-
-
-                }
-
-
-
-            }, delay + flipDuration / 2);
-
-
-
-            setTimeout(function(){
-
-
-                refreshKeyboard();
-
-
-
-            }, delay + flipDuration);
-
-
-
-            delay += staggerStep;
-
-
-        }
-
-
+            setTimeout(() => box.classList.add(status), delay + flipDuration / 2);
+            delay += stagger;
+        });
     }
 
-
-
-
-
-    setTimeout(function(){
-
-
-        saveGameState();
-
-
-        if(allCorrect){
-
-
-            document.getElementById("connectionBox")
-            .style.display = "block";
-
-            resetKeyboardColors();
-
-
+    return new Promise(resolve => setTimeout(() => {
+        for (const box of misses) {
+            box.style.animationDelay = "";
+            box.classList.remove("flip");
+            box.classList.add("shake");
+            setTimeout(() => box.classList.remove("shake"), 400);
         }
-        else{
+        refreshKeyboard();
+        resolve();
+    }, delay - stagger + flipDuration));
+}
 
-
-            let allBoxes =
-            document.querySelectorAll(".letterBox");
-
-
-
-            allBoxes.forEach(function(box){
-
-
-                if(box.disabled) return;
-
-
-                box.classList.add("shake");
-
-
-                box.addEventListener(
-                    "animationend",
-                    function handler(){
-
-
-                        box.classList.remove("shake");
-
-
-                        box.removeEventListener(
-                            "animationend",
-                            handler
-                        );
-
-
-                    }
-                );
-
-
-            });
-
-
-        }
-
-
-
-    }, delay + flipDuration);
-
-
-
+function showConnectionIfReady() {
+    if (document.querySelector(".letterBox:not(:disabled)")) return false;
+    document.getElementById("connectionBox").style.display = "block";
+    resetKeyboardColors();
+    return true;
 }
 
 
@@ -1478,12 +1243,10 @@ function restoreGameState(state){
 
     refreshKeyboard();
 
-    if(state.connectionBoxVisible){
-
-        document.getElementById("connectionBox").style.display = "block";
-
-        resetKeyboardColors();
-
+    if (!state.lost || state.connectionBoxVisible) {
+        if (!showConnectionIfReady()) {
+            document.querySelector(".letterBox:not(:disabled)").focus({ preventScroll: true });
+        }
     }
 
     if(state.historyHTML){
@@ -1599,16 +1362,7 @@ function useHint(){
     refreshKeyboard();
     updateHintTracker();
 
-    let allBoxes = document.querySelectorAll(".letterBox");
-    let allSolved = Array.from(allBoxes).every(box => box.disabled);
-
-    if(allSolved){
-
-        document.getElementById("connectionBox").style.display = "block";
-
-        resetKeyboardColors();
-
-    }
+    showConnectionIfReady();
 
     saveGameState();
 

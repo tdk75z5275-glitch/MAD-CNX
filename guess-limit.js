@@ -12,7 +12,7 @@
   next.textContent = "Next Puzzle";
   next.hidden = true;
   document.getElementById("statusMessage").after(tracker, result, next);
-  document.getElementById("instructionsBox")?.insertAdjacentHTML("beforeend", `<br>You have ${MAX_MISTAKES} mistakes per puzzle. A valid word submission with any wrong word or a wrong connection costs one. Incomplete or invalid words do not count.`);
+  document.getElementById("instructionsBox")?.insertAdjacentHTML("beforeend", `<br>Submit one or more finished words in any order. Correct words lock in for free. You have ${MAX_MISTAKES} mistakes. Each submission with a new wrong word costs one, as does a wrong connection. Unfinished or invalid words don’t count.`);
   const update = () => { tracker.textContent = `Mistakes left: ${Math.max(0, MAX_MISTAKES - mistakes)} / ${MAX_MISTAKES}`; };
   function freeze(on) {
     document.querySelectorAll(".letterBox").forEach(box => { box.readOnly = on; });
@@ -75,46 +75,49 @@
     baseConnection(); update();
     if (lost) { showLoss(); saveGameState(); }
   };
-  const baseCheck = checkAnswers;
-  checkAnswers = async function() {
+  window.checkAnswers = async function() {
     if (lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]) return;
-    checking = true; freeze(true);
-    const answers = puzzles[currentPuzzle].answers;
-    const guesses = answers.map((answer, w) => Array.from({length: answer.length}, (_, i) => document.getElementById(`word${w}_letter${i}`).value.toLowerCase()).join(""));
     const status = document.getElementById("statusMessage");
+    const pending = pendingWords();
+    if (!pending.length) {
+      status.textContent = showConnectionIfReady() ? "" : "Finish a word or change a previous guess.";
+      return;
+    }
+
+    checking = true;
+    freeze(true);
     status.textContent = "";
     try {
-      for (let w = 0; w < answers.length; w++) {
-        if (guesses[w].length !== answers[w].length) {
-          status.textContent = "Finish the word first";
-          checking = false; freeze(false); return;
-        }
-        if (!(await isRealWord(guesses[w]))) {
-          status.textContent = `"${guesses[w]}" is not a real word`;
-          checking = false; freeze(false); return;
-        }
+      // Puzzle answers are always valid, even if the dictionary is offline.
+      const valid = await Promise.all(pending.map(({ guess, answer }) =>
+        guess === answer || isRealWord(guess)
+      ));
+      const words = pending.filter((word, i) => valid[i]);
+      const invalid = pending.filter((word, i) => !valid[i]);
+      status.textContent = invalid.map(({ guess }) => `"${guess}" is not a real word.`).join(" ");
+      if (!words.length) return;
+
+      const animation = revealWords(words);
+      currentGuesses++;
+      if (words.some(({ guess, answer }) => guess !== answer)) {
+        mistakes++;
+        lost = mistakes >= MAX_MISTAKES;
+        if (lost) { streak = 0; updateStats(); }
       }
-      const prior = mistakes, attempts = currentGuesses, priorStreak = streak;
-      if (guesses.some((guess, i) => guess !== answers[i].toLowerCase())) {
-        mistakes++; lost = mistakes >= MAX_MISTAKES;
+      update();
+      saveGameState();
+      await animation;
+      if (!lost) {
+        if (showConnectionIfReady()) saveGameState();
+        else if (lastFocusedBox?.disabled) focusTile(document.querySelector(".letterBox:not(:disabled)"));
       }
-      if (lost) { streak = 0; updateStats(); }
-      update(); saveGameState();
-      const validate = isRealWord;
-      isRealWord = async () => true;
-      try { await baseCheck(); }
-      catch (error) { mistakes = prior; lost = false; currentGuesses = attempts; streak = priorStreak; updateStats(); update(); saveGameState(); throw error; }
-      finally { isRealWord = validate; }
-      const duration = answers.reduce((sum, answer) => sum + answer.length, 0) * 300 + 650;
-      setTimeout(() => {
-        checking = false; freeze(false);
-        if (lost) showLoss();
-        saveGameState();
-      }, duration);
     } catch (error) {
-      checking = false; freeze(false);
       status.textContent = "Could not check the words. Try again.";
       console.error(error);
+    } finally {
+      checking = false;
+      if (lost) showLoss();
+      else freeze(false);
     }
   };
   update();
