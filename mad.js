@@ -56,8 +56,7 @@ window.onload = async function () {
     let hintBtn = document.getElementById("hintBtn");
     if(hintBtn) hintBtn.addEventListener("click", useHint);
 
-    let resetBtn = document.getElementById("resetBtn");
-    if(resetBtn) resetBtn.addEventListener("click", resetPuzzle);
+    // Reset confirmation is handled by app.js.
 
     let connHintBtn = document.getElementById("connHintBtn");
     if(connHintBtn) connHintBtn.addEventListener("click", useConnectionHint);
@@ -88,22 +87,29 @@ window.onload = async function () {
 
         document.querySelector(".question").innerHTML = "Loading puzzles...";
 
-        puzzles = await fetchInfinitePuzzles(8000);
+        puzzles = await initialPuzzleBatch();
 
         loadPuzzle();
+        updateStats();
+        saveGameState();
 
     }
 
 
+    if (pendingFirstBatch) {
+        pendingFirstBatch.then(queueFreshPuzzles);
+        pendingFirstBatch = null;
+    }
     document.addEventListener("keydown", function(e){
 
+    if (document.querySelector("dialog[open]") || e.isComposing) return;
     if(e.key !== "Enter"){
         return;
     }
     if (document.activeElement.closest("a, button, summary")) return;
     e.preventDefault();
 
-    if(document.activeElement.id === "connectionGuess"){
+    if(document.activeElement.id === "connectionGuess" || (!lastFocusedBox && document.getElementById("connectionBox").style.display === "block")){
 
         checkConnection();
 
@@ -152,15 +158,22 @@ const legacyTopics = {
 };
 
 const backupPuzzles = [
+    { sentence: "A {clown} tossed a {ball} past a {juggler} under the big {tent}.", topic: "An afternoon show", connection: "circus", difficulty: "easy" },
+    { sentence: "The {batter} swung at the {pitch} and ran to first {base} as the {crowd} cheered.", topic: "A day at the park", connection: "baseball", difficulty: "easy" },
+    { sentence: "She put a {stamp} on the {envelope} and dropped the {letter} in the {box}.", topic: "Sending a note", connection: "mail", difficulty: "easy" },
+    { sentence: "He polished his {boots}, tightened his {bindings} and rode the {lift} up the {slope}.", topic: "Winter break", connection: "skiing", difficulty: "easy" },
+    { sentence: "The {actor} read the {script} while the {director} stood beside the {camera}.", topic: "Behind the scenes", connection: "film", difficulty: "easy" },
+    { sentence: "A {hiker} checked her {map} before following the {trail} to the {summit}.", topic: "A steep climb", connection: "mountain", difficulty: "easy" },
     { sentence: "The {ear} heard a {sound} as the {voice} became an {echo}.", topic: "Listening closely", connection: "hearing", difficulty: "easy" },
     { sentence: "The {cat} chased the {mouse} while a {dog} watched a {bird}.", topic: "A lively chase", connection: "animals", difficulty: "easy" }
 ];
 
 function infinitePuzzle(puzzle, restoreLegacy = false) {
     if (typeof puzzle?.sentence !== "string" || typeof puzzle.connection !== "string") return null;
+    if (/[<>]/.test(puzzle.sentence) || !/^[a-z]+$/i.test(puzzle.connection.trim())) return null;
     const connection = puzzle.connection.trim().toLowerCase();
     const answers = Array.from(puzzle.sentence.matchAll(/\{([^{}]+)\}/g), m => m[1].trim().toLowerCase());
-    if (!connection || answers.length !== 4 || isDailyPuzzle(puzzle)) return null;
+    if (!connection || answers.length !== 4 || answers.some(word => !/^[a-z]+$/.test(word)) || isDailyPuzzle(puzzle)) return null;
 
     const spoilers = new Set([connection, ...answers]);
     function usableTopic(value) {
@@ -177,7 +190,7 @@ function infinitePuzzle(puzzle, restoreLegacy = false) {
         topic = legacyTopics[connection];
         if (!usableTopic(topic)) return null;
     }
-    return { ...puzzle, connection, topic: topic.trim(), difficulty: puzzle.difficulty || "easy" };
+    return { ...puzzle, connection, topic: topic.trim(), difficulty: typeof puzzle.difficulty === "string" && puzzle.difficulty || "easy" };
 }
 
 async function prepareInfiniteSave(saved) {
@@ -198,7 +211,7 @@ async function prepareInfiniteSave(saved) {
         }
     }
     return {
-        ...saved, puzzles: upcoming.length ? upcoming : await fetchInfinitePuzzles(8000),
+        ...saved, puzzles: upcoming.length ? upcoming : await initialPuzzleBatch(),
         currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false,
         hintsUsedCurrent: 0, connHintsUsed: 0, mistakes: 0, lost: false, limitPuzzle: null,
         wordClues: [], activeBoxId: null,
@@ -206,15 +219,45 @@ async function prepareInfiniteSave(saved) {
     };
 }
 
+// Let a slow first request finish while the player starts a built-in round.
+let pendingFirstBatch = null;
+async function initialPuzzleBatch() {
+    const request = fetchInfinitePuzzles(30000);
+    let timer;
+    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(null), 1500); });
+    const early = await Promise.race([request, deadline]);
+    clearTimeout(timer);
+    if (early) return early;
+    pendingFirstBatch = request;
+    return builtInBatch();
+}
+
+function queueFreshPuzzles(batch) {
+    if (!puzzles[currentPuzzle]?.backup || batch[0]?.backup) return;
+    const seen = new Set(puzzles.map(p => p.sentence));
+    const fresh = batch.filter(p => !seen.has(p.sentence));
+    if (!fresh.length) return;
+    // The player may have advanced while waiting. Leave all played tiles intact.
+    const remaining = puzzles.slice(currentPuzzle + 1).filter(p => !p.backup);
+    puzzles.splice(currentPuzzle + 1, puzzles.length, ...fresh, ...remaining);
+    saveGameState();
+}
+
 async function fetchInfinitePuzzles(timeout) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
-        const response = await fetch("/generate-puzzles?count=5", { signal: controller.signal });
+        if (navigator.onLine === false) throw new Error("Offline");
+        const response = await fetch("/generate-puzzles?count=5" + (puzzles.length ? "&new=true" : ""), { signal: controller.signal });
         if (!response.ok) throw new Error("Puzzle request failed");
         const data = await response.json();
         if (Array.isArray(data)) {
-            const batch = data.map(p => infinitePuzzle(p)).filter(Boolean);
+            const seen = new Set(puzzles.slice(-25).map(p => p.sentence));
+            const batch = data.map(p => infinitePuzzle(p)).filter(p => {
+                if (!p || seen.has(p.sentence)) return false;
+                seen.add(p.sentence);
+                return true;
+            });
             if (batch.length) return batch;
         }
     } catch (error) {
@@ -222,16 +265,19 @@ async function fetchInfinitePuzzles(timeout) {
     } finally {
         clearTimeout(timer);
     }
-    // Always have a playable, titled puzzle even if the entire batch failed.
-    return backupPuzzles.filter(p => p.sentence !== puzzles[currentPuzzle]?.sentence)
-        .map(p => ({ ...p }));
+    return builtInBatch();
+}
+
+function builtInBatch() {
+    const last = puzzles.at(-1)?.sentence;
+    return backupPuzzles.filter(p => p.sentence !== last).map(p => ({ ...p, backup: true }));
 }
 
 let morePuzzlesPromise = null;
 let advancingPuzzle = false;
 function loadMorePuzzles() {
     if (!morePuzzlesPromise) {
-        morePuzzlesPromise = fetchInfinitePuzzles(15000).then(batch => {
+        morePuzzlesPromise = fetchInfinitePuzzles(30000).then(batch => {
             puzzles.push(...batch);
             saveGameState();
         }).finally(() => { morePuzzlesPromise = null; });
@@ -294,16 +340,20 @@ function loadPuzzle(){
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").className =
         puzzles[currentPuzzle].difficulty.toLowerCase();
 
-    document.getElementById("puzzleTopic").textContent = "Topic: " + puzzles[currentPuzzle].topic;
+    document.getElementById("puzzleTopic").textContent = puzzles[currentPuzzle].topic;
+    if (GAME_MODE === "infinite") document.getElementById("modeLabel").textContent =
+        puzzles[currentPuzzle].backup ? "Infinite · Built-in puzzle" : "Infinite";
 
     document.querySelector(".question").innerHTML = sentence;
 
+    document.getElementById("puzzleControls").removeAttribute("inert");
     setupLetterBoxes();
     renderTileFeedback();
 
     updateHintTracker();
 
     updateDifficulty();
+    document.dispatchEvent(new Event("puzzle-ready"));
    
 }
 
@@ -525,8 +575,9 @@ function scoreLetters(guess, answer) {
 
 function revealWords(words) {
     let delay = 0;
-    const flipDuration = 600;
-    const stagger = 300;
+    const reduce = document.documentElement.classList.contains("motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const flipDuration = reduce ? 0 : 340;
+    const stagger = reduce ? 0 : 44;
     const misses = [];
 
     for (const { boxes, guess, answer } of words) {
@@ -569,6 +620,7 @@ function showConnectionIfReady() {
     if (document.querySelector(".letterBox:not(:disabled)")) return false;
     document.getElementById("connectionBox").style.display = "block";
     selectBox(null);
+    if (!puzzleSolved && !document.querySelector("dialog[open]")) document.getElementById("connectionGuess").focus({preventScroll:true});
     return true;
 }
 
@@ -660,6 +712,7 @@ async function nextPuzzle(){
 
 
     currentPuzzle++;
+    currentGuesses = 0;
     puzzleSolved = false;
     scoredCurrent = false;
     
@@ -795,7 +848,7 @@ function buildKeyboard(){
             enterKey.addEventListener("click", function(){
 
 
-                if(document.activeElement.id === "connectionGuess"){
+                if(document.activeElement.id === "connectionGuess" || (!lastFocusedBox && document.getElementById("connectionBox").style.display === "block")){
 
                     checkConnection();
 
@@ -859,9 +912,9 @@ function buildKeyboard(){
 }
 
 function typeLetter(letter){
-    if (document.activeElement.id === "connectionGuess") { const box = document.activeElement; if (!box.disabled && !box.readOnly) { box.setRangeText(letter.toLowerCase(), box.selectionStart, box.selectionEnd, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
+    if (document.activeElement.id === "connectionGuess" || (!lastFocusedBox && document.getElementById("connectionBox").style.display === "block")) { const box = document.getElementById("connectionGuess"); if (!box.disabled && !box.readOnly) { box.setRangeText(letter.toLowerCase(), box.selectionStart, box.selectionEnd, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
 
-    if(lastFocusedBox && !lastFocusedBox.disabled){
+    if(lastFocusedBox && !lastFocusedBox.disabled && !lastFocusedBox.readOnly){
 
         lastFocusedBox.value = letter;
 
@@ -871,9 +924,9 @@ function typeLetter(letter){
 
 }
 function typeBackspace(){
-    if (document.activeElement.id === "connectionGuess") { const box = document.activeElement; const start = box.selectionStart, end = box.selectionEnd; if (!box.disabled && !box.readOnly && (start !== end || start > 0)) { box.setRangeText("", start === end ? start - 1 : start, end, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
+    if (document.activeElement.id === "connectionGuess" || (!lastFocusedBox && document.getElementById("connectionBox").style.display === "block")) { const box = document.getElementById("connectionGuess"); const start = box.selectionStart, end = box.selectionEnd; if (!box.disabled && !box.readOnly && (start !== end || start > 0)) { box.setRangeText("", start === end ? start - 1 : start, end, "end"); box.dispatchEvent(new Event("input", {bubbles:true})); } return; }
 
-    if(!lastFocusedBox) return;
+    if(!lastFocusedBox || lastFocusedBox.readOnly) return;
 
 
     let boxes = Array.from(
@@ -1070,83 +1123,56 @@ function addPuzzleToHistory(puzzle, guesses){
 
 
 }
-async function isRealWord(word){
+function storageProblem() {
+    const warning = document.getElementById("storageWarning");
+    warning.hidden = false;
+    warning.textContent = "Browser storage unavailable. Progress may not survive a reload.";
+}
 
-    try{
-
-        let response = await fetch(
-            `https://api.dictionaryapi.dev/api/v2/entries/en/${word}`
-        );
-
-        if(response.ok) return true;
-
-        // If that failed, try the singular form (strip trailing "s")
-        if(word.endsWith("s") && word.length > 3){
-
-            let singular = word.slice(0, -1);
-
-            let singularResponse = await fetch(
-                `https://api.dictionaryapi.dev/api/v2/entries/en/${singular}`
-            );
-
-            if(singularResponse.ok) return true;
-
+let wordList;
+async function isRealWord(word) {
+    const candidates = [word];
+    if (word.endsWith("s") && word.length > 3) candidates.push(word.slice(0, -1));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4800);
+    try {
+        if (!wordList) wordList = fetch("words.txt", {signal:controller.signal})
+            .then(response => response.ok ? response.text() : null)
+            .then(text => text ? new Set(text.split(/\s+/)) : null)
+            .catch(() => null);
+        const local = await wordList;
+        if (!local) wordList = null;
+        if (local && candidates.some(candidate => local.has(candidate))) return true;
+        if (!navigator.onLine) return null;
+        for (const candidate of candidates) {
+            const response = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(candidate),
+                {signal:controller.signal,referrerPolicy:"no-referrer"});
+            if (response.ok) return true;
+            if (response.status !== 404) return null;
         }
-
         return false;
-
-    }catch(error){
-
-        console.error("Dictionary error:", error);
-
-        return false;
-
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
     }
-
 }
 
-
-// =========================
-// Stats (single merged version — updates both #statsBox and #messageBox)
-// =========================
-
-function updateStats(){
-
-    let stats = document.getElementById("statsBox");
-
-    if(stats){
-
-        let average =
-            puzzlesSolved === 0
-            ? 0
-            : (totalGuesses / puzzlesSolved).toFixed(1);
-
-        stats.innerHTML = `
-
-🔥 Streak: <span class="statValue">${streak}</span>
-
-🏆 Best: <span class="statValue">${bestStreak}</span>
-
-🧩 Solved: <span class="statValue">${totalSolved}</span>
-
-🎯 Avg Guesses: <span class="statValue">${average}</span>
-
-⚡ Best Solve: <span class="statValue">${bestGuess === Infinity ? "-" : bestGuess}</span>
-
-`;
-
+function updateStats() {
+    const stats = document.getElementById("statsBox");
+    const average = puzzlesSolved ? (totalGuesses / puzzlesSolved).toFixed(1) : "–";
+    const entries = [["Streak",streak],["Best streak",bestStreak],["Solved",totalSolved],
+        ["Avg guesses",average],["Best solve",Number.isFinite(bestGuess) ? bestGuess : "–"]];
+    stats.replaceChildren();
+    for (const [title,value] of entries) {
+        const item = document.createElement("div");
+        const number = document.createElement("span");
+        number.className = "statValue";
+        number.textContent = value;
+        item.append(number, title);
+        stats.append(item);
     }
-
-    let message = document.getElementById("messageBox");
-
-    if(message){
-
-        message.innerHTML = `Solved: ${totalSolved} • Current streak: ${streak}`;
-
-    }
-
 }
-
 
 function getDifficultyClass(difficulty){
 
@@ -1233,7 +1259,7 @@ function saveGameState(){
 
     }catch(error){
 
-        console.error("Failed to save game state:", error);
+        storageProblem();
 
     }
 
@@ -1241,17 +1267,21 @@ function saveGameState(){
 
 function loadGameState(){
 
-    let raw = localStorage.getItem(STATE_KEY);
-
-    if(!raw) return null;
-
     try{
-
-        return JSON.parse(raw);
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) return null;
+        const saved = JSON.parse(raw);
+        if (!Array.isArray(saved?.puzzles)) return null;
+        if (!Number.isInteger(saved.currentPuzzle) || saved.currentPuzzle < 0) saved.currentPuzzle = 0;
+        saved.boxStates = Array.isArray(saved.boxStates) ? saved.boxStates.filter(tile =>
+            typeof tile?.id === "string" && /^word[0-9]+_letter[0-9]+$/.test(tile.id) &&
+            typeof tile.value === "string" && (!tile.status || ["correct","present","wrong"].includes(tile.status))
+        ) : [];
+        return saved;
 
     }catch(error){
 
-        console.error("Failed to parse saved state:", error);
+        storageProblem();
 
         return null;
 
@@ -1444,7 +1474,7 @@ function updateHintTracker(){
     if(!tracker) return;
 
     tracker.innerHTML =
-        `💡 Hints: ${hintsUsedCurrent}/4 this puzzle • ${hintsUsedTotal} all-time`;
+        `Hints used · ${hintsUsedCurrent}/4`;
 
 }
 
@@ -1519,12 +1549,14 @@ historyToggle.addEventListener("click", function(){
 
     if(open){
 
+        historyToggle.setAttribute("aria-expanded","false");
         historyList.style.display = "none";
         historyToggle.innerHTML =
             `📚 Solved Puzzles (${historyList.children.length}) ▼`;
 
     }else{
 
+        historyToggle.setAttribute("aria-expanded","true");
         historyList.style.display = "flex";
         historyToggle.innerHTML =
             `📚 Solved Puzzles (${historyList.children.length}) ▲`;

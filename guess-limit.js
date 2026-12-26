@@ -11,16 +11,17 @@
   next.id = "nextAfterLoss";
   next.textContent = "Next Puzzle";
   next.hidden = true;
-  document.getElementById("statusMessage").after(tracker, result, next);
+  document.getElementById("trackers").prepend(tracker);
+  document.getElementById("trackers").after(result, next);
   const instructions = document.getElementById("instructionsBox");
   if (instructions) instructions.innerHTML = `
-    <strong>How to play</strong> · Use the topic and sentence to fill in the blanks.
+    Use the topic and sentence to fill in the blanks.
     Submit one or more words in any order with Enter or Submit Words. Correct letters lock in.
-    <br>🟩 Right spot &nbsp; 🟨 Right letter, wrong spot &nbsp; ⬛ Not in this word or an extra copy
-    <br><strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is green.
+    <p>A solid line means the right spot (green, or blue in high contrast). Yellow with a double line means the wrong spot. A crossed-out letter is absent or an extra copy.</p>
+    <strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is locked in.
     <br><strong>${MAX_MISTAKES} mistakes</strong> · Each submission with a new wrong word costs one.
     Correct, unfinished, invalid and unchanged words cost nothing.
-    <br>Once all four words are green, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;
+    <br>Once all four words are solved, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;
   const update = () => { tracker.textContent = `Mistakes left: ${Math.max(0, MAX_MISTAKES - mistakes)} / ${MAX_MISTAKES}`; };
   function freeze(on) {
     document.querySelectorAll(".letterBox").forEach(box => { box.readOnly = on; });
@@ -59,7 +60,7 @@
   };
   const baseReset = resetPuzzle;
   resetPuzzle = function() {
-    if (lost || checking) return;
+    if (lost || checking || !puzzles[currentPuzzle]?.answers) return;
     const attempts = currentGuesses;
     baseReset(); currentGuesses = attempts; update(); saveGameState();
   };
@@ -84,7 +85,7 @@
     if (lost) { showLoss(); saveGameState(); }
   };
   window.checkAnswers = async function() {
-    if (lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]) return;
+    if (lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]?.answers) return;
     const status = document.getElementById("statusMessage");
     const pending = pendingWords();
     if (!pending.length) {
@@ -94,15 +95,17 @@
 
     checking = true;
     freeze(true);
-    status.textContent = "";
+    status.textContent = "Checking words…";
     try {
       // Puzzle answers are always valid, even if the dictionary is offline.
       const valid = await Promise.all(pending.map(({ guess, answer }) =>
         guess === answer || isRealWord(guess)
       ));
       const words = pending.filter((word, i) => valid[i]);
-      const invalid = pending.filter((word, i) => !valid[i]);
-      status.textContent = invalid.map(({ guess }) => `"${guess}" is not a real word.`).join(" ");
+      const invalid = pending.filter((word, i) => valid[i] === false);
+      const messages = invalid.map(({ guess }) => `“${guess}” isn’t in the dictionary.`);
+      if (valid.includes(null)) messages.push("Couldn’t verify a word. No penalty for it. Check your connection or try a different word.");
+      status.textContent = messages.join(" ");
       if (!words.length) return;
 
       const animation = revealWords(words);

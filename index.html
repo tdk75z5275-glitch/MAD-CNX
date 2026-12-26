@@ -1,135 +1,97 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Mad-Cnx</title>
-
-    <link rel="stylesheet" href="mad.css">
-
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121017">
+<meta name="description" content="Fill the four blanks, then find the word that connects them. Play the daily puzzle or keep going in Infinite.">
+<title>MAD-CNX · Word puzzles</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="mad.css">
 </head>
-
-
 <body>
-
-<div id="gameContainer">
-
-
-    <div id="header">
-
-        <h1>MAD-CNX</h1>
-
-    </div>
-<nav class="modeTabs" aria-label="Game mode"><a id="dailyTab" href="?mode=daily">Daily</a><a id="infiniteTab" href="?mode=infinite">Infinite</a></nav><div id="modeLabel" role="status"></div>
-
-
-    <div id="instructionsBox">
-
-        <strong>How to play:</strong> Fill in the hidden words inside the sentence ( 🟩 correct spot, 🟨 wrong spot, ⬛ not in the word), then guess the one-word connection between them all.
-        <br>A wrong connection guess resets your streak.
-
-    </div>
-
-
-  <div id="gameArea">
-
-
-    <div id="questionBox">
-
-    <div id="currentDifficulty" hidden></div>
-
-    <div id="puzzleTopic" class="puzzleTopic" aria-live="polite"></div>
-    <div class="question"></div>
-
-        <button id="submitBtn">
-            Submit Words
-        </button>
-
-        <div id="statusMessage" role="status"></div>
-        <details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
-
-        <div id="puzzleControls">
-
-            <button id="hintBtn">
-                💡 Hint
-            </button>
-
-            <button id="resetBtn">
-                🔄 Reset Puzzle
-            </button>
-
-        </div>
-
-        <div id="hintTracker">
-
-            💡 Hints: 0/4 this puzzle • 0 all-time
-
-        </div>
-
-    </div>
-
-
-    <div id="connectionBox">
-
-        <h3>Guess the Connection</h3>
-
-        <input 
-            id="connectionGuess"
-            aria-label="Connection guess"
-            type="text"
-            placeholder="Enter connection">
-
-        <button id="connectionBtn">
-            Submit Connection
-        </button>
-
-        <button id="connHintBtn">
-            💡 Hint
-        </button>
-
-        <div id="connectionStatus" role="status"></div>
-        <div id="connectionHintText"></div>
-
-    </div>
-
-
+<main id="gameContainer">
+<header id="header">
+<h1><img src="icon.svg" width="38" height="38" alt="">MAD-CNX</h1>
+<nav class="modeTabs" aria-label="Game mode"><a id="dailyTab" href="?mode=daily">Daily</a><a id="infiniteTab" href="?mode=infinite">Infinite</a></nav>
+<div class="tools">
+<button data-open="help" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg></button>
+<button data-open="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
 </div>
-
-<div id="messageBox">
-
-    Welcome to Mad-Conex!
-
+</header>
+<div id="network" role="status" hidden></div><div id="storageWarning" role="alert" hidden></div>
+<div id="intro" hidden><span>New here?</span><button data-open="practice">Try a practice round</button><button id="skip" aria-label="Dismiss practice invitation">Skip</button></div>
+<noscript>Turn on JavaScript to play MAD-CNX.</noscript>
+<section id="gameArea" aria-label="Play puzzle">
+<div id="questionBox">
+<div class="meta"><span id="modeLabel" role="status"></span><span id="currentDifficulty" hidden></span></div>
+<h2 id="puzzleTopic" aria-live="polite"></h2>
+<div class="question" role="group" aria-label="Puzzle sentence">Loading puzzle…</div>
+<div id="puzzleControls" inert>
+<button id="hintBtn">Hint</button><button id="submitBtn" class="primary">Submit Words</button><button id="resetBtn">Reset</button>
 </div>
-<div id="keyboard"></div>
-<div id="statsBox">
-
-🔥 Current Streak: 0
-
+<div id="statusMessage" role="status"></div>
+<div id="trackers"><div id="hintTracker"></div></div>
+<details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
 </div>
-
-<div id="historyBox">
-
-    <button id="historyToggle">
-
-        📚 Solved Puzzles ▼
-
-    </button>
-
-    <div id="historyList" style="display:none;"></div>
-
+<div id="connectionBox">
+<h3>What connects the four words?</h3>
+<div class="actions"><input id="connectionGuess" type="text" placeholder="One word" aria-label="Connection guess" autocomplete="off" autocorrect="off" spellcheck="false"><button id="connectionBtn" class="primary">Submit Connection</button><button id="connHintBtn" aria-label="Connection hint">Hint</button></div>
+<div id="connectionStatus" role="status"></div><div id="connectionHintText"></div>
 </div>
-
-</div>
-
-
-<script src="daily.js"></script>
-<script src="mad.js"></script>
-<script src="guess-limit.js"></script>
-
-
+</section>
+<div id="keyboard" role="group" aria-labelledby="keyboardLabel"></div>
+<section id="statsBox" aria-label="Your statistics"></section>
+<section id="historyBox"><button id="historyToggle" aria-expanded="false" aria-controls="historyList">Solved puzzles (0) ▾</button>
+<div id="historyList" style="display:none"></div></section>
+<footer><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-open="privacy">Privacy</button></footer>
+</main>
+<dialog id="help" aria-labelledby="helpTitle">
+<div class="heading"><h2 id="helpTitle">How to play</h2><button data-close aria-label="Close help">×</button></div>
+<div id="instructionsBox"></div>
+<p>Hint reveals a letter. The fourth hint reveals the remaining letters. Reset clears the board and keeps your mistake count.</p>
+<p>Daily changes at midnight UTC. Infinite gives you another puzzle after each round. Each mode keeps its own stats.</p>
+<button data-open="practice" class="primary">Try a practice round</button>
+</dialog>
+<dialog id="practice" aria-labelledby="practiceTitle">
+<div class="heading"><h2 id="practiceTitle">Practice round</h2><button data-close aria-label="Close practice">×</button></div>
+<p class="muted">Practice won’t change your stats or streak.</p>
+<div id="lesson" aria-live="polite"></div><div class="actions" id="choices"></div>
+<button data-close id="practiceExit">Skip practice</button>
+</dialog>
+<dialog id="settings" aria-labelledby="settingsTitle">
+<div class="heading"><h2 id="settingsTitle">Settings</h2><button data-close aria-label="Close settings">×</button></div>
+<label>High contrast <input type="checkbox" id="contrast"></label>
+<label>Larger text and tiles <input type="checkbox" id="large"></label>
+<label>Reduce motion <input type="checkbox" id="motion"></label>
+<p class="muted">Your device’s reduced motion preference also applies. Settings are saved in this browser for both modes.</p>
+<details id="diagnostics"><summary>Performance &amp; offline status</summary><p id="readings"></p><p id="offlineState" role="status"></p><p class="muted">Timings are for this visit and stay on this device.</p></details>
+<button data-open="privacy">Privacy &amp; storage</button>
+</dialog>
+<dialog id="privacy" aria-labelledby="privacyTitle">
+<div class="heading"><h2 id="privacyTitle">Privacy &amp; storage</h2><button data-close aria-label="Close privacy">×</button></div>
+<p><strong>On your device</strong> · This browser saves your guesses, stats, puzzle history and preferences. It may keep an older puzzle backup and cache game files for offline play. There is no account or cloud sync. Clearing site data deletes these saves.</p>
+<p><strong>Online play</strong> · Vercel hosts the game and receives web requests, including IP addresses. Our server asks Google Gemini to create Infinite puzzles using previous puzzle content. It does not include your guesses in that request.</p>
+<p><strong>Word checks</strong> · The game checks guesses against a local word list. When online, a word missing from the list may be sent to Free Dictionary API for validation. Your connection guesses stay in the browser.</p>
+<p><strong>Feedback</strong> · GitHub issues are public. Only submit information you want to share. This game has no advertising or third-party analytics scripts.</p>
+<p>Offline words come from SCOWL via wordlist-english 1.2.1. <a href="word-list-license.txt" target="_blank" rel="noopener">Word list credits and license</a></p>
+<button data-open="feedback">Questions or feedback</button>
+</dialog>
+<dialog id="feedback" aria-labelledby="feedbackTitle">
+<div class="heading"><h2 id="feedbackTitle">Share feedback</h2><button data-close aria-label="Close feedback">×</button></div>
+<p>Describe a bug, flag a confusing puzzle or suggest an improvement. Leave out private information and puzzle answers.</p>
+<select id="kind" aria-label="Feedback type"><option>Bug report</option><option>Puzzle feedback</option><option>Suggestion</option></select>
+<textarea id="report" aria-label="Feedback" maxlength="800" rows="5" placeholder="What happened? What did you expect?"></textarea>
+<p class="muted">GitHub requires sign-in. You can review your text and game mode there before posting publicly, or copy the report to share yourself.</p>
+<div class="actions"><button id="copyReport">Copy report</button><button class="primary" id="openReport">Review on GitHub ↗</button></div><div role="status" id="reportStatus"></div>
+</dialog>
+<dialog id="resetDialog" aria-labelledby="resetTitle">
+<div class="heading"><h2 id="resetTitle">Reset this puzzle?</h2></div>
+<p>Your letters and hints will clear. Mistakes already used still count.</p>
+<div class="actions"><button data-close autofocus>Cancel</button><button id="confirmReset" class="primary">Reset puzzle</button></div>
+</dialog>
+<script src="daily.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script>
 </body>
-
 </html>
