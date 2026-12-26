@@ -103,7 +103,7 @@ const Play = (() => {
     u.hash=pack({sentence,topic,connection,aliases:validAliases(p)});
     return u.href;
   }
-  return {mode,name:labels[mode],extra,category,level,key,runId,read,write,data,pick,prepare,
+  return {mode,labels,name:labels[mode],extra,category,level,key,runId,read,write,data,pick,prepare,
     today,date,categories,clean,link,isPast,pack,unpack,invalid,shared,
     layout:()=>read("madCnxPreferences",options).layout,round:null};
 })();

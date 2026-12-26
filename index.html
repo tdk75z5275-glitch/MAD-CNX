@@ -17,7 +17,7 @@
 <h1><img src="icon.svg" width="38" height="38" alt="">MAD-CNX</h1>
 <nav class="modeTabs" aria-label="Game mode"><a id="dailyTab" href="?mode=daily">Daily</a><a id="infiniteTab" href="?mode=infinite">Infinite</a><button id="moreTab" data-open="modes">Play more <span aria-hidden="true">⌄</span></button></nav>
 <div class="tools">
-<button data-open="profile" aria-label="Profile and progress" title="Profile and progress"><svg viewBox="0 0 24 24"><path d="M9 19h6m-3 0v-5M7 4h10v5a5 5 0 0 1-10 0zM7 6H3q0 6 5 6m9-6h4q0 6-5 6"/></svg></button>
+<button data-open="profile" aria-label="Profile and progress" title="Stats and progress"><svg viewBox="0 0 24 24"><path d="M9 19h6m-3 0v-5M7 4h10v5a5 5 0 0 1-10 0zM7 6H3q0 6 5 6m9-6h4q0 6-5 6"/></svg></button>
 <button data-open="help" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg></button>
 <button data-open="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
 </div>
@@ -58,6 +58,11 @@
 <h2 id="resultTitle" tabindex="-1"></h2><p id="explain"></p>
 <p id="recap"></p><div id="breakdown"></div>
 <div class="actions"><button id="continueGame" class="primary">Next puzzle</button><button id="shareScore">Share result</button><button id="challenge">Challenge a friend</button></div>
+<details id="scorePreview"><summary>Preview &amp; save result card</summary>
+<canvas id="scoreImage" width="1080" height="1080" role="img" aria-label="Spoiler-free result card"></canvas>
+<p id="scoreCaption" class="muted"></p>
+<div class="actions"><button id="copyScore">Copy text</button><button id="saveScore">Save image</button></div>
+</details>
 <button hidden id="openDaily">Daily leaderboard</button>
 <div id="matchPanel" hidden><p>Submit to compare with your opponent. Anyone with the invite can see both names and scores. Results are self-reported.</p>
 <div class="actions"><button id="postMatch">Submit score</button><button id="loadMatch">Refresh scores</button><button id="matchInvite">Copy invite</button></div>
@@ -94,7 +99,35 @@
 <dialog id="profile" aria-labelledby="profileTitle">
 <div class="heading"><h2 id="profileTitle">Your progress</h2><button data-close aria-label="Close Your progress">×</button></div>
 <label>Player name <input id="player" maxlength="18" placeholder="Player"></label>
-<div id="progressBody"></div>
+<div id="progressBody">
+<div class="levelLine"><strong id="levelLabel"></strong><progress id="levelMeter" max="100" aria-label="Level progress"></progress></div>
+<div class="profileNav" role="group" aria-label="Progress views">
+<button aria-controls="statsView" aria-pressed="true">Stats</button>
+<button aria-controls="calendarView" aria-pressed="false">Daily</button>
+<button aria-controls="badgesView" aria-pressed="false">Badges</button>
+</div>
+<section id="statsView" aria-label="Performance">
+<label class="sampleLine"><span>Last 100 rounds</span><select id="statsMode" aria-label="Filter statistics by mode"><option value="all">All modes</option></select></label>
+<div id="statSummary" role="status"></div>
+<div id="statCards"></div>
+<div id="statDetails">
+<h3>By difficulty</h3><div id="difficultyResults"></div>
+<h3>Topic highlights</h3><div id="topicResults"></div>
+</div>
+<details class="statsNote"><summary>How stats work</summary>
+<p>Choose a mode to filter your last 100 finished rounds. Assisted Infinite rounds are listed separately and excluded from these averages and win rates.</p>
+<p>Mistakes include misses before a reset. Time averages use wins only and include time away. Topic rankings use win rate, then fewer mistakes and faster wins. Older rounds without a recorded topic or difficulty are left out of that breakdown.</p>
+</details>
+<h3>All-time records</h3><div class="records"></div>
+</section>
+<section id="calendarView" aria-label="Daily calendar" hidden>
+<div class="calendarNav"><button id="prevMonth" aria-label="Previous month">‹</button><h3 id="monthTitle" aria-live="polite"></h3><button id="nextMonth" aria-label="Next month">›</button></div>
+<div id="calendarDays" class="calendar"></div>
+<div class="calendarKey"><span>✓ Solved</span><span>× Lost</span><span>· Unplayed</span></div>
+<p id="monthSummary"></p><p class="muted">Daily results follow UTC. Archive games stay separate.</p>
+</section>
+<section id="badgesView" aria-label="Achievements" hidden><h3 id="badgeHeading"></h3><div class="badges"></div></section>
+</div>
 <div class="actions"><button data-open="friends">Friends</button><button data-open="archive">Archive</button><button data-open="reminder">Daily reminder</button></div>
 <button data-open="cloud" class="primary">Account &amp; cloud saves</button>
 </dialog>
@@ -145,7 +178,8 @@
 <p data-assist hidden><strong>Infinite</strong> · Reset clears the board and restores all 8 mistakes. Earlier misses still affect XP and perfect solves. A word or connection hint marks this puzzle as assisted, even if you reset or reload. Finish it to continue, but it won’t add a solve or extend your streak. Your next puzzle starts fresh.</p>
 <p data-assist hidden><strong>Other modes</strong> · Reset keeps your mistake count. You can still earn a solve after using a hint.</p>
 <p>Use Play more for different games. Survival carries your eight mistakes across puzzles. Speed gives you three minutes, including time away from the game. Blind hides the topic. Weekly gives everyone the same five boards. Each category has four difficulty levels based on word length. Adaptive uses recent results to pick the next level.</p>
-<p>Infinite gives you another puzzle after each round. Each mode keeps its own stats.</p>
+<p>Infinite gives you another puzzle after each round. Tap the trophy to filter stats, view Daily results or check your badges.</p>
+<p><strong>Share result</strong> shows the colors from your first scored guess for each word, in sentence order. White means no recorded guess. No letters or answers are included. Challenge links contain the puzzle itself.</p>
 <button data-open="practice" class="primary">Try a practice round</button>
 </dialog>
 <dialog id="practice" aria-labelledby="practiceTitle">
@@ -191,6 +225,6 @@
 <p>Your letters and hints will clear. Mistakes already used still count.</p>
 <div class="actions"><button data-close autofocus>Cancel</button><button id="confirmReset" class="primary">Reset puzzle</button></div>
 </dialog>
-<script src="daily.js"></script><script src="play.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script><script src="progress.js"></script><script src="online.js"></script>
+<script src="daily.js"></script><script src="play.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script><script src="results.js"></script><script src="progress.js"></script><script src="online.js"></script>
 </body>
 </html>

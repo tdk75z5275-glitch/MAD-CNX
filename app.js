@@ -77,6 +77,7 @@
   function openPanel(id) {
     document.querySelector("dialog[open]")?.close();
     if (id === "practice") dismissIntro();
+    if (id === "profile") Play.refreshProfile();
     byId(id).showModal();
     if (id === "practice") practice();
   }
