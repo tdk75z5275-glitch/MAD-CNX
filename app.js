@@ -19,6 +19,22 @@
     };
   }
 
+  for (const name of ["sounds","buzz","theme","layout","level","category"]) {
+    const input = byId(name);
+    if (name === "category") for (const category of Play.categories) input.add(new Option(category,category));
+    if (input.type === "checkbox") input.checked = !!prefs[name];
+    else if (Array.from(input.options).some(o=>o.value===prefs[name])) input.value = prefs[name];
+    const apply = () => {
+      if (name === "theme") document.documentElement.dataset.theme = input.value;
+      if (name === "layout" && byId("keyboardLabel")) { buildKeyboard(); refreshKeyboard(); }
+    };
+    input.onchange = () => {
+      prefs[name] = input.type === "checkbox" ? input.checked : input.value;
+      savePrefs(); apply();
+    };
+    apply();
+  }
+
   function dismissIntro() {
     prefs.seenPractice = true;
     byId("intro").hidden = true;
@@ -64,6 +80,7 @@
     byId(id).showModal();
     if (id === "practice") practice();
   }
+  Play.open = openPanel;
   document.querySelectorAll("[data-open]").forEach(button => {
     button.onclick = () => openPanel(button.dataset.open);
   });
@@ -74,7 +91,7 @@
   byId("confirmReset").onclick = () => { byId("resetDialog").close(); resetPuzzle(); };
 
   const reportText = () => byId("report").value.trim();
-  const reportTitle = () => byId("kind").value + " · " + (GAME_MODE === "daily" ? "Daily" : "Infinite");
+  const reportTitle = () => byId("kind").value + " · " + Play.name;
   function validReport() {
     byId("reportStatus").textContent = reportText() ? "" : "Add a short description first.";
     if (!reportText()) byId("report").focus();

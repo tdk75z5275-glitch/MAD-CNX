@@ -1,6 +1,6 @@
 // Cache the static game only. Leave puzzle requests and word lookups online.
-const cacheName = "mad-cnx-shell-v1";
-const shell = ["index.html","mad.html","mad.css","app.js","daily.js","mad.js","guess-limit.js",
+const cacheName = "mad-cnx-shell-v2";
+const shell = ["online.js","play.css","play.js","progress.js","index.html","mad.html","mad.css","app.js","daily.js","mad.js","guess-limit.js",
   "app.webmanifest","icon.svg","icon-192.png","icon-512.png","words.txt","word-list-license.txt"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));

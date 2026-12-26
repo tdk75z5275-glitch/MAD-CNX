@@ -104,10 +104,11 @@ FORMAT:
 [
 {
 "topic":"School talent show","sentence":"At the show, a {piano}, {guitar}, {violin}, and {drum} filled the room with sound.","connection":"instrument",
-"difficulty":"easy"
+"difficulty":"easy","why":"These are instruments that can play a song together.","aliases":["instruments"]
 }
 ]
 
+For each puzzle include "why", one short sentence explaining why all four items fit, and "aliases", zero to three other one-word answers that fit all four equally well. Avoid broad labels. Vary the subjects and grammatical structure across the batch.
 The example is for format only; do not reuse it.
 Every puzzle must include a short "topic": a scene or subject that gives the player direction. It is visible from the start, not a hint button. The topic must differ from the connection and must not state the connection or a hidden word. For example, "School talent show" is a topic for a connection of "instrument".
 Write a specific, coherent scene, not a generic template like "the X near the Y beyond the Z". The completed sentence must be natural and logically plausible, with useful context for each hidden word without revealing the connection.
@@ -572,7 +573,9 @@ No backticks.`;
 
 
 
-            if(!answers || answers.length !== 4){
+            if(!answers || answers.length !== 4 || new Set(answers).size !== 4 ||
+               !/^[a-z]+$/i.test(puzzle.connection) || /[<>]/.test(sentence) ||
+               answers.some(word=>!/^\{[a-z]{1,20}\}$/.test(word))){
 
                 return false;
 
@@ -626,6 +629,8 @@ No backticks.`;
 
 
 
+            puzzle.aliases = Array.isArray(puzzle.aliases) ? puzzle.aliases.filter(a=>typeof a==="string" && /^[a-z]{2,20}$/i.test(a)).map(a=>a.toLowerCase()).slice(0,3) : [];
+            if (typeof puzzle.why!=="string" || puzzle.why.length>240) delete puzzle.why;
             usedConnections.push(
                 puzzle.connection
             );

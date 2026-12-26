@@ -1,7 +1,7 @@
-const GAME_MODE = new URLSearchParams(location.search).get("mode") === "infinite" ? "infinite" : "daily";
+const GAME_MODE = Play.mode;
 document.documentElement.dataset.gameMode = GAME_MODE;
 const DAILY_DATE = new Date().toISOString().slice(0, 10);
-const STATE_KEY = GAME_MODE === "daily" ? "madConexDailyState" : "madConexState";
+const STATE_KEY = Play.key;
 let advanceTimer = null;
 let scoredCurrent = false;
 
@@ -64,9 +64,10 @@ window.onload = async function () {
 
     buildKeyboard();
 
-    document.getElementById(GAME_MODE + "Tab").setAttribute("aria-current", "page");
+    document.getElementById(Play.extra ? "moreTab" : GAME_MODE + "Tab").setAttribute("aria-current", "page");
     document.getElementById("modeLabel").textContent = GAME_MODE === "daily" ? "Daily · " + DAILY_DATE + " (UTC)" : "Infinite · keep playing";
     let saved = loadGameState();
+    if (Play.extra) saved = Play.prepare(saved);
     if (GAME_MODE === "infinite" && Array.isArray(saved?.puzzles)) {
         saved = await prepareInfiniteSave(saved);
     }
@@ -74,20 +75,21 @@ window.onload = async function () {
         const today = dailyPuzzleFor(DAILY_DATE);
         if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
         if (!saved || saved.day !== DAILY_DATE || saved.puzzles?.[0]?.sentence !== today.sentence) {
-            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, wordClues: [], activeBoxId: null, boxStates: [], connectionBoxVisible: false };
+            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, round: null, wordClues: [], activeBoxId: null, boxStates: [], connectionBoxVisible: false };
         } else { saved.puzzles = [today]; saved.currentPuzzle = 0; }
     }
 
     if(saved && Array.isArray(saved.puzzles) && saved.puzzles.length > 0){
 
         restoreGameState(saved);
-        if (GAME_MODE === "infinite" && !advancingPuzzle) saveGameState();
+        if (GAME_MODE !== "daily" && !advancingPuzzle) saveGameState();
 
     } else {
 
         document.querySelector(".question").innerHTML = "Loading puzzles...";
 
         puzzles = await initialPuzzleBatch();
+        Play.start();
 
         loadPuzzle();
         updateStats();
@@ -96,13 +98,14 @@ window.onload = async function () {
     }
 
 
+    Play.ready();
     if (pendingFirstBatch) {
         pendingFirstBatch.then(queueFreshPuzzles);
         pendingFirstBatch = null;
     }
     document.addEventListener("keydown", function(e){
 
-    if (document.querySelector("dialog[open]") || e.isComposing) return;
+    if (Play.round?.ended || document.querySelector("dialog[open]") || e.isComposing) return;
     if(e.key !== "Enter"){
         return;
     }
@@ -173,7 +176,7 @@ function infinitePuzzle(puzzle, restoreLegacy = false) {
     if (/[<>]/.test(puzzle.sentence) || !/^[a-z]+$/i.test(puzzle.connection.trim())) return null;
     const connection = puzzle.connection.trim().toLowerCase();
     const answers = Array.from(puzzle.sentence.matchAll(/\{([^{}]+)\}/g), m => m[1].trim().toLowerCase());
-    if (!connection || answers.length !== 4 || answers.some(word => !/^[a-z]+$/.test(word)) || isDailyPuzzle(puzzle)) return null;
+    if (!connection || new Set(answers).size !== 4 || answers.length !== 4 || answers.includes(connection) || answers.some(word => !/^[a-z]+$/.test(word)) || isDailyPuzzle(puzzle)) return null;
 
     const spoilers = new Set([connection, ...answers]);
     function usableTopic(value) {
@@ -190,7 +193,7 @@ function infinitePuzzle(puzzle, restoreLegacy = false) {
         topic = legacyTopics[connection];
         if (!usableTopic(topic)) return null;
     }
-    return { ...puzzle, connection, topic: topic.trim(), difficulty: typeof puzzle.difficulty === "string" && puzzle.difficulty || "easy" };
+    return { ...puzzle, connection, topic: topic.trim(), difficulty: levels.includes(puzzle.difficulty) ? puzzle.difficulty : "easy" };
 }
 
 async function prepareInfiniteSave(saved) {
@@ -214,7 +217,7 @@ async function prepareInfiniteSave(saved) {
         ...saved, puzzles: upcoming.length ? upcoming : await initialPuzzleBatch(),
         currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false,
         hintsUsedCurrent: 0, connHintsUsed: 0, mistakes: 0, lost: false, limitPuzzle: null,
-        wordClues: [], activeBoxId: null,
+        round: null, wordClues: [], activeBoxId: null,
         boxStates: [], connectionBoxVisible: false
     };
 }
@@ -269,8 +272,9 @@ async function fetchInfinitePuzzles(timeout) {
 }
 
 function builtInBatch() {
-    const last = puzzles.at(-1)?.sentence;
-    return backupPuzzles.filter(p => p.sentence !== last).map(p => ({ ...p, backup: true }));
+    const recent = new Set(puzzles.slice(-5).map(p=>p.sentence));
+    return Array.from({length:6},()=>sparePuzzle(Play.pick())).concat(
+        backupPuzzles.filter(p => !recent.has(p.sentence)).map(p => ({...p,backup:true})));
 }
 
 let morePuzzlesPromise = null;
@@ -291,10 +295,11 @@ function loadMorePuzzles() {
 // =========================
 
 function loadPuzzle(){
+    document.getElementById("connectionBox").style.display = "none";
     document.getElementById("statusMessage").textContent = "";
 
     document.getElementById("connectionStatus").textContent = "";
-    let sentence = puzzles[currentPuzzle].sentence;
+    let sentence = puzzles[currentPuzzle].sentence.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 
     let answers = [];
 
@@ -344,6 +349,13 @@ function loadPuzzle(){
     if (GAME_MODE === "infinite") document.getElementById("modeLabel").textContent =
         puzzles[currentPuzzle].backup ? "Infinite · Built-in puzzle" : "Infinite";
 
+    if (Play.extra) {
+        const p = puzzles[currentPuzzle];
+        document.getElementById("modeLabel").textContent = Play.name +
+            (GAME_MODE === "archive" ? " · "+Play.date : p.category && GAME_MODE!=="blind" ? " · "+p.category : "");
+        if (GAME_MODE === "blind") document.getElementById("puzzleTopic").textContent = "Find the hidden topic";
+        document.getElementById("currentDifficulty").hidden = !p.category;
+    }
     document.querySelector(".question").innerHTML = sentence;
 
     document.getElementById("puzzleControls").removeAttribute("inert");
@@ -627,6 +639,8 @@ function showConnectionIfReady() {
 
 function connectionsMatch(guess, answer){
 
+    const p=puzzles[currentPuzzle];
+    if (p?.connection===answer && Array.isArray(p.aliases) && p.aliases.some(alias=>alias===guess || alias+"s"===guess)) return true;
     if(guess === answer) return true;
 
     if(guess + "s" === answer) return true;
@@ -661,7 +675,7 @@ function checkConnection(){
             puzzleSolved = true;
             document.getElementById("connectionStatus").textContent = "Solved again!";
             saveGameState();
-            if (GAME_MODE === "infinite") advanceTimer = setTimeout(nextPuzzle, 800);
+
             return;
         }
         scoredCurrent = true;
@@ -691,7 +705,7 @@ function checkConnection(){
     saveGameState();
 
 
-    if (GAME_MODE === "infinite") advanceTimer = setTimeout(nextPuzzle, 800); else document.getElementById("connectionStatus").textContent = "Daily puzzle solved! Come back tomorrow.";
+
 
 }
     else{
@@ -722,7 +736,7 @@ async function nextPuzzle(){
 
 
     // If we are running low, generate more
-    if(currentPuzzle >= puzzles.length - 2){
+    if(GAME_MODE === "infinite" && currentPuzzle >= puzzles.length - 2){
 
 
         loadMorePuzzles();
@@ -759,7 +773,8 @@ async function nextPuzzle(){
 
 function buildKeyboard(){
 
-    const rows = [
+    const rows = Play.layout()==="ABC" ? ["ABCDEFGHI","JKLMNOPQR","STUVWXYZ"] :
+        Play.layout()==="AZERTY" ? ["AZERTYUIOP","QSDFGHJKLM","WXCVBN"] : [
         "QWERTYUIOP",
         "ASDFGHJKL",
         "ZXCVBNM"
@@ -772,7 +787,7 @@ function buildKeyboard(){
     const label = document.createElement("strong");
     label.id = "keyboardLabel";
     label.setAttribute("aria-live", "polite");
-    label.style.cssText = "text-align:center;color:#d7baff;font-size:14px;line-height:1.2";
+    label.style.cssText = "text-align:center;font-size:14px;line-height:1.2";
     keyboard.appendChild(label);
 
 
@@ -1054,7 +1069,7 @@ function addPuzzleToHistory(puzzle, guesses){
 
 
     let filledSentence =
-    puzzle.sentence.replace(/\{(.*?)\}/g,function(match,word){
+    puzzle.sentence.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replace(/\{(.*?)\}/g,function(match,word){
 
         return `<span class="filledWord">${word}</span>`;
 
@@ -1063,7 +1078,7 @@ function addPuzzleToHistory(puzzle, guesses){
 
 
     let difficulty =
-    puzzle.difficulty || "medium";
+    levels.includes(puzzle.difficulty) ? puzzle.difficulty : "medium";
 
 
 
@@ -1096,14 +1111,14 @@ function addPuzzleToHistory(puzzle, guesses){
 
         <div class="guessCount">
 
-            🎯 Solved in ${guesses} guess${guesses === 1 ? "" : "es"}
+            🎯 Solved in ${Number(guesses)} guess${guesses === 1 ? "" : "es"}
 
         </div>
 
 
         <div class="historyConnection">
 
-            🔗 Connection: ${puzzle.connection}
+            🔗 Connection: ${puzzle.connection.replace(/[^a-z]/gi,"")}
 
         </div>
 
@@ -1231,6 +1246,8 @@ function saveGameState(){
         });
 
         let state = {
+            runId: Play.runId,
+            round: Play.round,
             puzzles: puzzles,
             currentPuzzle: currentPuzzle,
             currentGuesses: currentGuesses,
@@ -1272,6 +1289,9 @@ function loadGameState(){
         if (!raw) return null;
         const saved = JSON.parse(raw);
         if (!Array.isArray(saved?.puzzles)) return null;
+        if(saved.round && (!Array.isArray(saved.round.misses) || saved.round.misses.length!==4 ||
+             !Number.isFinite(saved.round.start) || (saved.round.ended && !Array.isArray(saved.round.ended.misses)))) saved.round=null;
+        if(saved.round?.invite && !/^\?mode=match&run=[a-f0-9-]+#[A-Za-z0-9_-]+$/.test(saved.round.invite)) delete saved.round.invite;
         if (!Number.isInteger(saved.currentPuzzle) || saved.currentPuzzle < 0) saved.currentPuzzle = 0;
         saved.boxStates = Array.isArray(saved.boxStates) ? saved.boxStates.filter(tile =>
             typeof tile?.id === "string" && /^word[0-9]+_letter[0-9]+$/.test(tile.id) &&
@@ -1307,6 +1327,7 @@ function restoreGameState(state){
     connHintsUsed = state.connHintsUsed || 0;
     connHintsUsedTotal = state.connHintsUsedTotal || 0;
 
+    Play.start(state.round);
     loadPuzzle();
 
     (state.boxStates || []).forEach(function(saved){
@@ -1345,7 +1366,18 @@ function restoreGameState(state){
 
     if(state.historyHTML){
 
-        document.getElementById("historyList").innerHTML = state.historyHTML;
+        // Older saves include HTML. Rebuild only the display elements we use,
+        // without event attributes, links or executable markup.
+        const template=document.createElement("template");
+        template.innerHTML=state.historyHTML;
+        for(const node of template.content.querySelectorAll("*")){
+            if(!["DIV","SPAN","BR","STRONG"].includes(node.tagName)){
+                node.remove();
+                continue;
+            }
+            for(const attr of Array.from(node.attributes))if(attr.name!=="class")node.removeAttribute(attr.name);
+        }
+        historyList.replaceChildren(template.content);
         updateHistoryHeading();
         historyList.querySelectorAll(".guessCount").forEach(el => el.textContent = el.textContent.replace("Solved in undefined guesses", "Guess count unavailable").replace("Solved in 1 guesses", "Solved in 1 guess"));
 
@@ -1353,7 +1385,7 @@ function restoreGameState(state){
 
     updateStats();
     updateHintTracker();
-    if (puzzleSolved && GAME_MODE === "infinite") nextPuzzle();
+
     if (puzzleSolved && GAME_MODE === "daily") document.getElementById("connectionStatus").textContent = "Daily puzzle solved! Come back tomorrow.";
 
 }
@@ -1433,20 +1465,28 @@ function revealBoxAnswer(box){
 }
 
 function useHint(){
+    if (Play.round.ended) return;
 
     let boxes = Array.from(document.querySelectorAll(".letterBox"));
     let unsolved = boxes.filter(box => !box.disabled);
+    const target=lastFocusedBox?.closest(".wordGroup");
+    const selected=unsolved.filter(b=>target?.contains(b));
 
     if(unsolved.length === 0) return;
 
+    Play.round.hints++;
     hintsUsedCurrent++;
     hintsUsedTotal++;
 
     if(hintsUsedCurrent < 4){
 
-        let randomBox = unsolved[Math.floor(Math.random() * unsolved.length)];
-
-        revealBoxAnswer(randomBox);
+        const choices = selected.length ? selected : unsolved;
+        const yellow = choices.find(b=>b.dataset.status==="present");
+        const group = yellow?.closest(".wordGroup");
+        const answer = puzzles[currentPuzzle].answers[group?.dataset.word];
+        const placement = yellow && choices.find(b=>group.contains(b) &&
+            answer[Number(b.id.split("_letter")[1])] === yellow.value.toLowerCase());
+        revealBoxAnswer(placement || choices[0]);
 
     } else {
 
@@ -1488,6 +1528,8 @@ function useConnectionHint(){
     let answer = puzzles[currentPuzzle].connection;
     let hintDisplay = document.getElementById("connectionHintText");
 
+    if (Play.round.ended || connHintsUsed >= 4) return;
+    Play.round.hints++;
     connHintsUsed++;
     connHintsUsedTotal++;
 
@@ -1503,8 +1545,8 @@ function useConnectionHint(){
 
     } else {
 
-        let revealed = answer.slice(0, connHintsUsed);
-        let hidden = "_ ".repeat(answer.length - connHintsUsed).trim();
+        let revealed = answer.slice(0, Math.min(answer.length,Math.ceil(answer.length*connHintsUsed/4)));
+        let hidden = "_ ".repeat(answer.length - revealed.length).trim();
 
         if(hintDisplay){
 

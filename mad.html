@@ -9,14 +9,15 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="app.webmanifest">
-<link rel="stylesheet" href="mad.css">
+<link rel="stylesheet" href="mad.css"><link rel="stylesheet" href="play.css">
 </head>
 <body>
 <main id="gameContainer">
 <header id="header">
 <h1><img src="icon.svg" width="38" height="38" alt="">MAD-CNX</h1>
-<nav class="modeTabs" aria-label="Game mode"><a id="dailyTab" href="?mode=daily">Daily</a><a id="infiniteTab" href="?mode=infinite">Infinite</a></nav>
+<nav class="modeTabs" aria-label="Game mode"><a id="dailyTab" href="?mode=daily">Daily</a><a id="infiniteTab" href="?mode=infinite">Infinite</a><button id="moreTab" data-open="modes">Play more <span aria-hidden="true">⌄</span></button></nav>
 <div class="tools">
+<button data-open="profile" aria-label="Profile and progress" title="Profile and progress"><svg viewBox="0 0 24 24"><path d="M9 19h6m-3 0v-5M7 4h10v5a5 5 0 0 1-10 0zM7 6H3q0 6 5 6m9-6h4q0 6-5 6"/></svg></button>
 <button data-open="help" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg></button>
 <button data-open="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
 </div>
@@ -25,7 +26,7 @@
 <div id="intro" hidden><span>New here?</span><button data-open="practice">Try a practice round</button><button id="skip" aria-label="Dismiss practice invitation">Skip</button></div>
 <noscript>Turn on JavaScript to play MAD-CNX.</noscript>
 <section id="gameArea" aria-label="Play puzzle">
-<div id="questionBox">
+<div id="runBar" hidden></div><div id="questionBox">
 <div class="meta"><span id="modeLabel" role="status"></span><span id="currentDifficulty" hidden></span></div>
 <h2 id="puzzleTopic" aria-live="polite"></h2>
 <div class="question" role="group" aria-label="Puzzle sentence">Loading puzzle…</div>
@@ -42,16 +43,95 @@
 <div id="connectionStatus" role="status"></div><div id="connectionHintText"></div>
 </div>
 </section>
+<section id="finish" aria-labelledby="resultTitle" hidden>
+<div class="meta"><strong id="resultTag"></strong><span id="reward"></span></div>
+<h2 id="resultTitle" tabindex="-1"></h2><p id="explain"></p>
+<p id="recap"></p><div id="breakdown"></div>
+<div class="actions"><button id="continueGame" class="primary">Next puzzle</button><button id="shareScore">Share result</button><button id="challenge">Challenge a friend</button></div>
+<button hidden id="openDaily">Daily leaderboard</button>
+<div id="matchPanel" hidden><p>Submit to compare with your opponent. Anyone with the invite can see both names and scores. Results are self-reported.</p>
+<div class="actions"><button id="postMatch">Submit score</button><button id="loadMatch">Refresh scores</button><button id="matchInvite">Copy invite</button></div>
+<div id="matchStatus" role="status"></div><div id="matchTable"></div></div>
+<div id="shareStatus" role="status"></div></section>
 <div id="keyboard" role="group" aria-labelledby="keyboardLabel"></div>
 <section id="statsBox" aria-label="Your statistics"></section>
 <section id="historyBox"><button id="historyToggle" aria-expanded="false" aria-controls="historyList">Solved puzzles (0) ▾</button>
 <div id="historyList" style="display:none"></div></section>
-<footer><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-open="privacy">Privacy</button></footer>
+<footer><button data-open="profile" id="xpLabel">Progress</button><button data-open="friends">Friends</button><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-open="privacy">Privacy</button></footer>
 </main>
+<dialog id="modes" aria-labelledby="modesTitle">
+<div class="heading"><h2 id="modesTitle">Play more</h2><button data-close aria-label="Close Play more">×</button></div>
+<div class="pickers"><div><label for="category">Category</label><select id="category"><option value="all">All topics</option></select></div>
+<div><label for="level">Difficulty</label><select id="level"><option value="adaptive">Adaptive</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option></select></div></div>
+<p class="muted">Your choices apply to the four games below. Adaptive adjusts to your recent results.</p>
+<div class="modeGrid">
+<button data-start="category"><b>Categories</b>Explore a favorite topic</button>
+<button data-start="blind"><b>Blind</b>No topic clues</button>
+<button data-start="survival"><b>Survival</b>8 mistakes for the run</button>
+<button data-start="speed"><b>Speed</b>3 minutes on the clock</button>
+</div>
+<button id="resumeRun" hidden>Resume run</button>
+<div class="menuList">
+<button data-start="weekly">Weekly challenge · 5 puzzles</button>
+<button data-open="archive">Daily archive</button><button data-open="creator">Create a puzzle</button><button data-open="friends">Play with friends</button>
+</div>
+</dialog>
+<dialog id="archive" aria-labelledby="archiveTitle">
+<div class="heading"><h2 id="archiveTitle">Daily archive</h2><button data-close aria-label="Close Daily archive">×</button></div>
+<p>Play earlier puzzles without affecting your Daily streak.</p>
+<label for="oldDate">Choose a previous date (UTC)</label><input type="date" id="oldDate" min="2026-12-25"><button id="openDate" class="primary">Play</button><p id="dateStatus" role="status"></p><div id="pastDays" class="menuList"></div>
+</dialog>
+<dialog id="profile" aria-labelledby="profileTitle">
+<div class="heading"><h2 id="profileTitle">Your progress</h2><button data-close aria-label="Close Your progress">×</button></div>
+<label>Player name <input id="player" maxlength="18" placeholder="Player"></label>
+<div id="progressBody"></div>
+<div class="actions"><button data-open="friends">Friends</button><button data-open="archive">Archive</button><button data-open="reminder">Daily reminder</button></div>
+<button data-open="cloud" class="primary">Account &amp; cloud saves</button>
+</dialog>
+<dialog id="reminder" aria-labelledby="reminderTitle">
+<div class="heading"><h2 id="reminderTitle">Daily reminder</h2><button data-close aria-label="Close Daily reminder">×</button></div>
+<p>Choose a local time and import the daily reminder into your calendar. Remove the repeating event there to stop reminders.</p>
+<label>Remind me at <input id="remindTime" type="time" value="09:00"></label><button id="remind" class="primary">Download calendar reminder</button>
+</dialog>
+<dialog id="creator" aria-labelledby="creatorTitle">
+<div class="heading"><h2 id="creatorTitle">Create a puzzle</h2><button data-close aria-label="Close Create a puzzle">×</button></div>
+<p>Put braces around four different words. Choose one word that connects them all.</p>
+<form id="makePuzzle"><label for="topic">Topic</label><input id="topic" required maxlength="60" placeholder="A quiet afternoon">
+<label for="line">Sentence</label><textarea id="line" rows="3" required maxlength="240" placeholder="The {cat} watched a {dog}, a {fish} and a {bird}."></textarea>
+<label for="linkWord">Connection</label><input id="linkWord" maxlength="20" required placeholder="Pets">
+<p class="muted">Anyone with this link can read the puzzle and answers. Leave out private information.</p>
+<button class="primary">Create link</button></form><p id="creatorNote" role="status"></p>
+<div id="made" hidden><a id="tryMade">Play this puzzle</a><button id="copyMade">Copy link</button></div>
+</dialog>
+<dialog id="friends" aria-labelledby="friendsTitle">
+<div class="heading"><h2 id="friendsTitle">Play with friends</h2><button data-close aria-label="Close Play with friends">×</button></div>
+<p>Play the same puzzle on two devices. Send the invite before either player starts. Each timer starts when its player opens the match. Submit both results and tap Refresh scores to compare. Fewer mistakes wins, then fewer hints, then the fastest time.</p>
+<button id="newMatch" class="primary">Create a head-to-head match</button>
+<div id="matchLinks" hidden><p><a id="playMatch">Play match</a> <button id="copyMatch">Copy invite</button></p></div>
+<p id="friendNote" role="status"></p>
+<h3>Daily leaderboard</h3><p class="muted">Posting makes your player name, public ID, time, hints and misses public. One self-reported result per player per day. Add other players from the list to compare with friends.</p>
+<div class="actions"><button id="loadDaily">See scores</button><button id="postDaily">Post Daily result</button></div>
+<label>Friends only <input id="onlyFriends" type="checkbox"></label>
+<div id="socialBoard"></div>
+</dialog>
+<dialog id="cloud" aria-labelledby="cloudTitle">
+<div class="heading"><h2 id="cloudTitle">Account &amp; cloud saves</h2><button data-close aria-label="Close account">×</button></div>
+<p id="cloudInfo"></p><p>Save manually after playing. Only the latest eight queued Infinite puzzles and recent history fit in a backup. Load your latest save before switching devices. Backups include your profile, preferences, friends, Daily, Infinite and Weekly progress. Extra modes stay local.</p>
+<p><strong>Keep your code private.</strong> Anyone with it can load or replace your backup. We cannot recover lost codes.</p>
+<div class="actions"><button class="primary" id="cloudSave">Save</button><button id="cloudRestore">Load latest</button><button id="showCode">Show or hide code</button></div>
+<input readonly id="recovery" aria-label="Your recovery code" hidden>
+<label>Private code <input type="password" id="privateCode" maxlength="43" autocomplete="off" spellcheck="false"></label><button id="findBackup">Look up account</button> <button id="accountForget" hidden>Disconnect device</button>
+<p role="status" id="cloudStatus"></p><button hidden id="applyRestore" class="primary">Replace from backup</button>
+</dialog>
+<dialog id="manualCopy" aria-labelledby="manualCopyTitle">
+<div class="heading"><h2 id="manualCopyTitle">Copy and share</h2><button data-close aria-label="Close Copy and share">×</button></div>
+<textarea id="copyText" rows="6" readonly aria-label="Text to share"></textarea><p>Select the text to copy it.</p>
+</dialog>
 <dialog id="help" aria-labelledby="helpTitle">
 <div class="heading"><h2 id="helpTitle">How to play</h2><button data-close aria-label="Close help">×</button></div>
 <div id="instructionsBox"></div>
-<p>Hint reveals a letter. The fourth hint reveals the remaining letters. Reset clears the board and keeps your mistake count.</p>
+<p>Hint prioritizes the selected word, placing yellow letters first. The fourth hint reveals the remaining letters. Reset clears the board and keeps your mistake count.</p>
+<p>Use Play more for different games. Survival carries your eight mistakes across puzzles. Speed gives you three minutes, including time away from the game. Blind hides the topic. Weekly gives everyone the same five boards. Each category has four difficulty levels based on word length. Adaptive uses recent results to pick the next level.</p>
 <p>Daily changes at midnight UTC. Infinite gives you another puzzle after each round. Each mode keeps its own stats.</p>
 <button data-open="practice" class="primary">Try a practice round</button>
 </dialog>
@@ -63,6 +143,10 @@
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
 <div class="heading"><h2 id="settingsTitle">Settings</h2><button data-close aria-label="Close settings">×</button></div>
+<label>Theme <select id="theme"><option value="violet">Violet</option><option value="sea">Lagoon</option><option value="ember">Ember</option><option value="day">Daylight</option></select></label>
+<label>Keyboard <select id="layout"><option>QWERTY</option><option>ABC</option><option>AZERTY</option></select></label>
+<label>Sound effects <input type="checkbox" id="sounds"></label>
+<label>Vibration where supported <input type="checkbox" id="buzz"></label>
 <label>High contrast <input type="checkbox" id="contrast"></label>
 <label>Larger text and tiles <input type="checkbox" id="large"></label>
 <label>Reduce motion <input type="checkbox" id="motion"></label>
@@ -72,7 +156,9 @@
 </dialog>
 <dialog id="privacy" aria-labelledby="privacyTitle">
 <div class="heading"><h2 id="privacyTitle">Privacy &amp; storage</h2><button data-close aria-label="Close privacy">×</button></div>
-<p><strong>On your device</strong> · This browser saves your guesses, stats, puzzle history and preferences. It may keep an older puzzle backup and cache game files for offline play. There is no account or cloud sync. Clearing site data deletes these saves.</p>
+<p><strong>On your device</strong> · This browser saves your guesses, stats, puzzle history and preferences. It may keep an older puzzle backup and cache game files for offline play. Clearing site data removes local saves and access to your cloud account unless you keep your recovery code.</p>
+<p><strong>Optional account</strong> · Choosing Save uploads an encrypted snapshot to private Vercel storage. Keep your recovery code safe. Cloud saves include game history, profile, preferences and friends. Saving again replaces the previous cloud snapshot.</p>
+<p><strong>Sharing</strong> · Leaderboard entries are public. Match results are visible to anyone with the invite. Posted names, player IDs, dates, completion, time, hints and mistake counts are stored on Vercel. Scores and backups remain until removed by the operator. Challenge and creator links contain the puzzle and answers. Avoid sharing private information.</p>
 <p><strong>Online play</strong> · Vercel hosts the game and receives web requests, including IP addresses. Our server asks Google Gemini to create Infinite puzzles using previous puzzle content. It does not include your guesses in that request.</p>
 <p><strong>Word checks</strong> · The game checks guesses against a local word list. When online, a word missing from the list may be sent to Free Dictionary API for validation. Your connection guesses stay in the browser.</p>
 <p><strong>Feedback</strong> · GitHub issues are public. Only submit information you want to share. This game has no advertising or third-party analytics scripts.</p>
@@ -92,6 +178,6 @@
 <p>Your letters and hints will clear. Mistakes already used still count.</p>
 <div class="actions"><button data-close autofocus>Cancel</button><button id="confirmReset" class="primary">Reset puzzle</button></div>
 </dialog>
-<script src="daily.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script>
+<script src="daily.js"></script><script src="play.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script><script src="progress.js"></script><script src="online.js"></script>
 </body>
 </html>

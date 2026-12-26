@@ -4,15 +4,7 @@
   const tracker = document.createElement("div");
   tracker.id = "mistakeTracker";
   tracker.setAttribute("role", "status");
-  const result = document.createElement("div");
-  result.id = "lossResult";
-  result.setAttribute("role", "status");
-  const next = document.createElement("button");
-  next.id = "nextAfterLoss";
-  next.textContent = "Next Puzzle";
-  next.hidden = true;
   document.getElementById("trackers").prepend(tracker);
-  document.getElementById("trackers").after(result, next);
   const instructions = document.getElementById("instructionsBox");
   if (instructions) instructions.innerHTML = `
     Use the topic and sentence to fill in the blanks.
@@ -31,13 +23,18 @@
   }
   function showLoss() {
     freeze(true);
-    document.querySelectorAll(".letterBox").forEach(box => { box.disabled = true; });
-    const p = puzzles[currentPuzzle];
-    result.textContent = `Out of guesses. Answers: ${p.answers.join(", ")}. Connection: ${p.connection}. ${GAME_MODE === "daily" ? "Come back tomorrow." : ""}`;
-    next.hidden = GAME_MODE !== "infinite";
     update();
+    Play.finish(false,mistakes);
   }
-  function clearLoss() { result.textContent = ""; next.hidden = true; freeze(false); update(); }
+  function clearLoss() { freeze(false); update(); }
+  Play.expire = () => {
+    if (Play.round.ended || lost || puzzleSolved) return;
+    lost = true;
+    streak=0;
+    updateStats();
+    showLoss();
+  };
+  Play.cost=()=>mistakes;
   const baseSave = saveGameState;
   saveGameState = function() {
     baseSave();
@@ -56,36 +53,50 @@
     mistakes = same ? Math.max(0, Math.min(MAX_MISTAKES, Number(state.mistakes) || 0)) : 0;
     lost = same && (!!state.lost || mistakes >= MAX_MISTAKES);
     baseRestore(state);
-    if (lost) showLoss(); else clearLoss();
+    if (lost) { freeze(true); update(); Play.finish(false,mistakes,true); }
+    else {
+      clearLoss();
+      if (puzzleSolved) Play.finish(true,mistakes,true);
+    }
   };
   const baseReset = resetPuzzle;
   resetPuzzle = function() {
-    if (lost || checking || !puzzles[currentPuzzle]?.answers) return;
+    if (Play.round?.ended || lost || checking || !puzzles[currentPuzzle]?.answers) return;
     const attempts = currentGuesses;
     baseReset(); currentGuesses = attempts; update(); saveGameState();
   };
   const baseNext = nextPuzzle;
   nextPuzzle = async function() {
     const before = currentPuzzle;
+    if (advancingPuzzle) return;
+    const next = document.getElementById("continueGame");
     next.disabled = true;
-    try { await baseNext(); } finally {
-      next.disabled = false;
-      if (currentPuzzle !== before) { mistakes = 0; lost = false; clearLoss(); saveGameState(); }
-    }
+    try {
+      if (Play.extra && currentPuzzle + 1 >= puzzles.length) puzzles.push(Play.pick());
+      await baseNext();
+      if (currentPuzzle !== before) {
+        if (GAME_MODE !== "survival") mistakes = 0;
+        lost = false;
+        clearLoss();
+        Play.start(null,true);
+        saveGameState();
+      }
+    } finally { next.disabled = false; }
   };
-  next.addEventListener("click", () => nextPuzzle());
   const baseConnection = checkConnection;
   checkConnection = function() {
-    if (lost || checking || puzzleSolved || advancingPuzzle) return;
+    if (Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle) return;
+    if (document.querySelector(".letterBox:enabled")) return;
     const guess = document.getElementById("connectionGuess").value.trim().toLowerCase();
     if (!guess) return;
     const wrong = !connectionsMatch(guess, puzzles[currentPuzzle].connection);
     if (wrong) { mistakes++; lost = mistakes >= MAX_MISTAKES; }
     baseConnection(); update();
-    if (lost) { showLoss(); saveGameState(); }
+    if (lost) showLoss();
+    else if (puzzleSolved) Play.finish(true,mistakes);
   };
   window.checkAnswers = async function() {
-    if (lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]?.answers) return;
+    if (Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]?.answers) return;
     const status = document.getElementById("statusMessage");
     const pending = pendingWords();
     if (!pending.length) {
@@ -101,6 +112,7 @@
       const valid = await Promise.all(pending.map(({ guess, answer }) =>
         guess === answer || isRealWord(guess)
       ));
+      if (Play.timeUp() || lost) return;
       const words = pending.filter((word, i) => valid[i]);
       const invalid = pending.filter((word, i) => valid[i] === false);
       const messages = invalid.map(({ guess }) => `“${guess}” isn’t in the dictionary.`);
@@ -108,6 +120,10 @@
       status.textContent = messages.join(" ");
       if (!words.length) return;
 
+      for (const {boxes,guess,answer} of words) {
+        const i=Number(boxes[0].closest(".wordGroup").dataset.word);
+        if (guess!==answer) Play.round.misses[i]++;
+      }
       const animation = revealWords(words);
       currentGuesses++;
       if (words.some(({ guess, answer }) => guess !== answer)) {
@@ -119,6 +135,9 @@
       saveGameState();
       await animation;
       if (!lost) {
+        for (const {boxes,guess,answer} of words) {
+          if (guess===answer) Play.celebrate(boxes[0].closest(".wordGroup"));
+        }
         if (!showConnectionIfReady() && lastFocusedBox?.disabled) {
           focusTile(document.querySelector(".letterBox:enabled"));
         }
