@@ -10,7 +10,8 @@
     Use the topic and sentence to fill in the blanks.
     Submit one or more words in any order with Enter or Submit Words. Correct letters lock in.
     <p>A solid line means the right spot (green, or blue in high contrast). Yellow with a double line means the wrong spot. A crossed-out letter is absent or an extra copy.</p>
-    <strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is locked in.
+    <strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is locked in. A × on a yellow key means you already tried that letter in the selected spot. You can still type it.
+    <p><strong>Guess history</strong> · Tap a word to see your previous guesses with their original colors. Switch words in the history panel or tap its heading to close it. Reviewing guesses is free.</p>
     <br><strong>${MAX_MISTAKES} mistakes</strong> · Each submission with a new wrong word costs one.
     Correct, unfinished, invalid and unchanged words cost nothing.
     <br>Once all four words are solved, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;

@@ -106,3 +106,20 @@ html:not(.motion) .shake{animation:shake .25s ease}
 }
 @keyframes turn{50%{transform:rotateX(90deg)}}
 @keyframes shake{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+
+/* Keep the selected word's past guesses separate from the editable board. */
+.clueTools{display:flex;flex-wrap:wrap;justify-content:center;column-gap:20px}
+.clueTools details[open]{width:100%}
+#guessCount{font-variant-numeric:tabular-nums}
+.guessPanel{max-width:29rem;background:var(--panel);border-radius:14px;padding:6px 8px 10px;margin:auto}
+#guessWords{display:flex;gap:4px;margin-bottom:8px}
+#guessWords button{flex:1;min-width:0;padding:4px 0;font-size:.82rem;border-color:transparent;color:var(--muted)}
+#guessWords button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+#guessRows{display:grid;gap:5px;max-height:7.1rem;overflow:auto;overscroll-behavior:contain;font-size:.87rem;color:var(--muted)}
+.guessRow{display:flex;gap:3px;justify-content:safe center;width:max-content;min-width:100%}
+.guessRow b{display:grid;place-items:center;border-radius:5px;width:clamp(1.32rem,6vw,1.85rem);height:2.05rem;font-size:.96rem;line-height:1}
+.guessRow .wrong{color:var(--ink)}
+.wordGroup.hasGuesses{cursor:pointer}
+.wordGroup.hasGuesses .letterBox:disabled{pointer-events:none}
+.key.ruledOut{position:relative}
+.key.ruledOut::after{content:"×";position:absolute;right:1px;top:1px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;font:800 13px/1 system-ui;color:white;background:#392500}

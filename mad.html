@@ -35,7 +35,16 @@
 </div>
 <div id="statusMessage" role="status"></div>
 <div id="trackers"><div id="hintTracker" data-assist hidden></div></div>
+<div class="clueTools">
+<details id="guessHistory" hidden>
+<summary>Guess history <span id="guessCount"></span></summary>
+<div class="guessPanel">
+<div id="guessWords" role="group" aria-label="View guesses by word"></div>
+<div id="guessRows" role="region" aria-label="Previous guesses" tabindex="0"></div>
+</div>
+</details>
 <details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
+</div>
 </div>
 <div id="connectionBox">
 <h3>What connects the four words?</h3>

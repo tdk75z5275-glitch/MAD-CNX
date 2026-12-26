@@ -24,6 +24,8 @@ let currentPuzzle = 0;
 let puzzleSolved = false;
 let lastFocusedBox = null;
 let wordClues = [];
+let wordGuesses = [];
+let historyWord = 0;
 
 let puzzles = [];
 
@@ -75,7 +77,7 @@ window.onload = async function () {
         const today = dailyPuzzleFor(DAILY_DATE);
         if (!today) { document.querySelector(".question").textContent = "No daily puzzle is available today."; return; }
         if (!saved || saved.day !== DAILY_DATE || saved.puzzles?.[0]?.sentence !== today.sentence) {
-            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, round: null, wordClues: [], activeBoxId: null, boxStates: [], connectionBoxVisible: false };
+            saved = { ...(saved || {}), day: DAILY_DATE, puzzles: [today], currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: !!(saved && saved.day === DAILY_DATE && (saved.scoredCurrent || saved.puzzleSolved)), hintsUsedCurrent: 0, connHintsUsed: 0, round: null, wordClues: [], wordGuesses: [], activeBoxId: null, boxStates: [], connectionBoxVisible: false };
         } else { saved.puzzles = [today]; saved.currentPuzzle = 0; }
     }
 
@@ -262,7 +264,7 @@ async function prepareInfiniteSave(saved) {
         ...saved, puzzles: upcoming.length ? upcoming : await initialPuzzleBatch(),
         currentPuzzle: 0, currentGuesses: 0, puzzleSolved: false, scoredCurrent: false,
         hintsUsedCurrent: 0, connHintsUsed: 0, mistakes: 0, lost: false, limitPuzzle: null,
-        round: null, wordClues: [], activeBoxId: null,
+        round: null, wordClues: [], wordGuesses: [], activeBoxId: null,
         boxStates: [], connectionBoxVisible: false
     };
 }
@@ -391,7 +393,7 @@ function loadPuzzle(){
 
     puzzles[currentPuzzle].answers = answers;
     if (GAME_MODE === "infinite") rememberInfinite(puzzles[currentPuzzle]);
-    wordClues = answers.map(() => ({}));
+    clearWordHistory(answers);
     lastFocusedBox = null;
 
     if(document.getElementById("currentDifficulty")) document.getElementById("currentDifficulty").hidden = GAME_MODE !== "infinite";
@@ -417,6 +419,13 @@ function loadPuzzle(){
 
     document.getElementById("puzzleControls").removeAttribute("inert");
     setupLetterBoxes();
+    document.querySelectorAll(".wordGroup").forEach((group, index) => {
+        group.addEventListener("click", () => {
+            if (!wordGuesses[index].length) return;
+            showWordHistory(index);
+            document.getElementById("guessHistory").open = true;
+        });
+    });
     renderTileFeedback();
 
     updateHintTracker();
@@ -458,12 +467,73 @@ function resetTileColor(box){
 
 }
 
+function clearWordHistory(answers) {
+    wordClues = answers.map(() => ({}));
+    wordGuesses = answers.map(() => []);
+    historyWord = 0;
+    const history = document.getElementById("guessHistory");
+    history.open = false;
+    history.hidden = true;
+    document.getElementById("guessRows").replaceChildren();
+    const tabs = document.getElementById("guessWords");
+    tabs.replaceChildren();
+    answers.forEach((_, index) => {
+        const button = document.createElement("button");
+        button.textContent = "Word " + (index + 1);
+        button.addEventListener("click", () => showWordHistory(index));
+        tabs.appendChild(button);
+    });
+    document.querySelectorAll(".wordGroup.hasGuesses").forEach(group => group.classList.remove("hasGuesses"));
+}
+
+// Only scored submissions enter the history. Re-score saved strings against
+// this board so later edits and hints cannot change a previous row's colors.
+function showWordHistory(index) {
+    const history = document.getElementById("guessHistory");
+    history.hidden = !wordGuesses.some(guesses => guesses.length);
+    if (history.hidden) return;
+    historyWord = index;
+    const guesses = wordGuesses[index];
+    document.getElementById("guessCount").textContent = "· Word " + (index + 1) + " (" + guesses.length + ")";
+    const tabs = document.getElementById("guessWords").children;
+    wordGuesses.forEach((list, i) => {
+        tabs[i].setAttribute("aria-pressed", String(index === i));
+        tabs[i].setAttribute("aria-label", "Word " + (i + 1) + ", " + list.length + (list.length === 1 ? " guess" : " guesses"));
+    });
+    const rows = document.getElementById("guessRows");
+    rows.replaceChildren();
+    rows.setAttribute("aria-label", "Previous guesses for word " + (index + 1));
+    if (!guesses.length) rows.textContent = "No guesses yet for this word.";
+    const descriptions = {correct:"correct spot",present:"wrong spot",wrong:"absent or extra"};
+    guesses.forEach((guess, attempt) => {
+        const row = document.createElement("div");
+        row.className = "guessRow";
+        row.setAttribute("role", "img");
+        const scores = scoreLetters(guess, puzzles[currentPuzzle].answers[index]);
+        const letters = Array.from(guess.toUpperCase());
+        row.setAttribute("aria-label", "Guess " + (attempt + 1) + ", " + guess + ". " +
+            letters.map((letter, i) => letter + " " + descriptions[scores[i]]).join(", "));
+        letters.forEach((letter, i) => {
+            const tile = document.createElement("b");
+            tile.className = scores[i];
+            tile.textContent = letter;
+            row.appendChild(tile);
+        });
+        rows.appendChild(row);
+    });
+    rows.scrollTop = rows.scrollHeight;
+}
+
 function selectBox(box) {
-    const changedWord = lastFocusedBox?.parentElement !== box?.parentElement;
+    if (lastFocusedBox === box) return;
     lastFocusedBox?.classList.remove("active");
     lastFocusedBox = box;
     box?.classList.add("active");
-    if (changedWord) refreshKeyboard();
+    if (box) {
+        const index = Number(box.closest(".wordGroup").dataset.word);
+        if (index !== historyWord) showWordHistory(index);
+    }
+    refreshKeyboard();
 }
 
 function focusTile(box, preventScroll = false) {
@@ -651,6 +721,9 @@ function revealWords(words) {
 
     for (const { boxes, guess, answer } of words) {
         const scores = scoreLetters(guess, answer);
+        const group = boxes[0].closest(".wordGroup");
+        wordGuesses[group.dataset.word].push(guess);
+        group.classList.add("hasGuesses");
         boxes.forEach((box, i) => {
             if (box.disabled) return;
             const status = scores[i];
@@ -665,7 +738,7 @@ function revealWords(words) {
             setTimeout(() => box.classList.add(status), delay + flipDuration / 2);
             delay += stagger;
         });
-        rememberClues(boxes[0].closest(".wordGroup"));
+        rememberClues(group);
     }
 
     return new Promise(resolve => setTimeout(() => {
@@ -680,6 +753,8 @@ function revealWords(words) {
         if (misses.length) {
             focusTile(misses.includes(lastFocusedBox) ? lastFocusedBox : misses[0]);
         }
+        const selected = lastFocusedBox?.closest(".wordGroup") || words[0].boxes[0].closest(".wordGroup");
+        showWordHistory(Number(selected.dataset.word));
         refreshKeyboard();
         resolve();
     }, delay - stagger + flipDuration));
@@ -1065,6 +1140,7 @@ function refreshKeyboard() {
     const label = document.getElementById("keyboardLabel");
     const index = Number(group?.dataset.word);
     const clues = wordClues[index];
+    const position = group ? Array.from(group.querySelectorAll(".letterBox")).indexOf(lastFocusedBox) : -1;
     const placed = {};
     if (group && clues) {
         for (const box of group.querySelectorAll(".letterBox:disabled")) {
@@ -1088,7 +1164,13 @@ function refreshKeyboard() {
         else if (count === 0) status = "wrong";
         key.classList.remove("correct", "present", "wrong");
         if (status) key.classList.add(status);
-        const hint = status === "present" ? "still needs a spot" :
+        // Keep the key yellow and playable. The marker is specific to this
+        // word and slot, even when another copy is already locked in.
+        const ruledOut = status === "present" && wordGuesses[index].some(guess => guess[position] === letter);
+        key.classList.toggle("ruledOut", ruledOut);
+        key.title = ruledOut ? "Already tried here. Try another spot." : "";
+        const hint = ruledOut ? "wrong spot here, try another position" :
+            status === "present" ? "still needs a spot" :
             status === "correct" ? "in place" : status === "wrong" ? "not in this word" : "";
         key.setAttribute("aria-label", hint ? key.textContent + ", " + hint : key.textContent);
     }
@@ -1297,6 +1379,7 @@ function saveGameState(){
             connHintsUsedTotal: connHintsUsedTotal,
             boxStates: boxStates,
             wordClues,
+            wordGuesses,
             activeBoxId: lastFocusedBox?.id,
             connectionBoxVisible:
                 document.getElementById("connectionBox").style.display === "block",
@@ -1384,6 +1467,15 @@ function restoreGameState(state){
     groups.forEach((group, index) => {
         wordClues[index] = { ...state.wordClues?.[index] };
         if (!state.wordClues?.[index]) rememberClues(group);
+        const boxes = Array.from(group.querySelectorAll(".letterBox"));
+        const guesses = state.wordGuesses?.[index];
+        if (Array.isArray(guesses)) {
+            wordGuesses[index] = guesses.filter(g => typeof g === "string" && g.length === boxes.length && /^[a-z]+$/.test(g));
+        } else if (!hintsUsedCurrent && boxes.every(b => b.dataset.status && b.value)) {
+            // Legacy saves only contain the last intact row.
+            wordGuesses[index].push(boxes.map(b => b.value).join("").toLowerCase());
+        }
+        group.classList.toggle("hasGuesses", wordGuesses[index].length > 0);
     });
     if (!state.lost || state.connectionBoxVisible) {
         if (!showConnectionIfReady()) {
@@ -1393,6 +1485,7 @@ function restoreGameState(state){
             focusTile(target, true);
         }
     }
+    showWordHistory(Number(lastFocusedBox?.closest(".wordGroup").dataset.word ?? 0));
     refreshKeyboard();
 
     if(state.historyHTML){
@@ -1458,7 +1551,7 @@ function resetPuzzle(){
 
     document.getElementById("statusMessage").textContent = "";
 
-    wordClues = puzzles[currentPuzzle].answers.map(() => ({}));
+    clearWordHistory(puzzles[currentPuzzle].answers);
     updateHintTracker();
 
     let first = document.querySelector(".letterBox");
