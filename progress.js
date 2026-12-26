@@ -68,11 +68,14 @@
      }
    }
  }
+ Play.assisted=()=>mode==="infinite" && Play.round?.hints>0;
  Play.start=(saved,advance=false)=>{
    clearInterval(interval);
    const now=Date.now();
    Play.round=saved || {start:now,hints:advance?0:hintsUsedCurrent+connHintsUsed,misses:[0,0,0,0],
      deadline:mode==="speed"?(advance?Play.round.deadline:now+180000):null};
+   if (!advance) Play.round.hints=Math.max(Number(Play.round.hints)||0,hintsUsedCurrent+connHintsUsed);
+   if (advance) updateHintTracker();
    el("finish").hidden=true;el("keyboard").hidden=false;el("puzzleControls").hidden=false;
    if(advance) {
      runBar();
@@ -100,7 +103,7 @@
    if(mode==="daily")d.days[Play.today]=r.won;
    if(mode==="survival"||mode==="speed")d.best[mode]=Math.max(d.best[mode]||0,r.solved);
    if(r.won) {
-     d.wins=(d.wins||0)+1;
+     if (!r.assisted) d.wins=(d.wins||0)+1;
      r.xp=mode==="custom"||mode==="archive"||mode==="match"?0:Math.max(5,25-r.mistakes*2-r.hints*3);
      d.xp+=r.xp;
      if(!r.hints && r.xp) d.best.time=Math.min(r.seconds,d.best.time||Infinity);
@@ -124,7 +127,7 @@
    const first=!round.ended;
    if(first) {
      const expired = mode==="speed"&&round.deadline<=Date.now();
-     round.ended={mode,day:Play.today,won,expired,mistakes,solved:totalSolved,hints:round.hints,
+     round.ended={mode,day:Play.today,won,assisted:Play.assisted(),expired,mistakes,solved:totalSolved,hints:round.hints,
        seconds:Math.max(1,Math.round((Date.now()-round.start)/1000)),misses:[...round.misses],xp:0};
      if(!restoring) { award(round.ended);effect(won?735:165); }
      saveGameState();
@@ -136,7 +139,7 @@
    el("puzzleControls").hidden=true;
    el("connectionBox").style.display="none";
    set("statusMessage","");
-   set("resultTag",r.expired?"Time’s up":won?(r.mistakes||r.hints?"Solved":"Perfect solve"):"Out of mistakes");
+   set("resultTag",r.won&&r.assisted?"Assisted · No solve or streak credit":r.expired?"Time’s up":won?(r.mistakes||r.hints?"Solved":"Perfect solve"):"Out of mistakes");
    set("reward",[r.xp?"+"+r.xp+" XP":"",...(r.badges||[])].filter(Boolean).join(" · "));
    set("resultTitle","The connection was "+p.connection.toUpperCase());
    set("explain",p.sentence.replace(/[{}]/g,"")+(typeof p.why==="string"?" "+p.why:""));
@@ -171,7 +174,7 @@
    const grid=r.misses.map((n,i)=>document.querySelectorAll(".wordGroup")[i].querySelector("input:not(.correct)")?"⬜":n?"🟨":"🟩").join("");
    const url=new URL(location.pathname,location.origin);
    if(mode==="weekly")url.search="?mode=weekly";
-   const text=["MAD-CNX · "+Play.name+" · "+r.day,grid+" "+(r.won?"Solved":"Unsolved"),
+   const text=["MAD-CNX · "+Play.name+" · "+r.day,grid+" "+(r.won?(r.assisted?"Assisted":"Solved"):"Unsolved"),
      (8-r.mistakes)+"/8 left · "+r.hints+" hints · "+clock(r.seconds),
      ["speed","survival","weekly"].includes(mode)?r.solved+" solved":null,url.href].filter(Boolean).join("\n");
    share(text,"shareStatus",true);

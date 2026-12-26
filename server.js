@@ -18,6 +18,7 @@ app.use(express.static(path.join(__dirname)));
 
 
 let cachedPuzzles = null;
+let cachedAt = 0;
 
 
 // =========================
@@ -61,13 +62,14 @@ function saveMemory(){
 app.get(["/generate-puzzles", "/api/generate-puzzles"], async function(req,res){
 
 
+    res.set("Cache-Control", "private, no-store");
     const forceNew = req.query.new === "true";
 
     const count = Number(req.query.count) || 5;
 
 
 
-    if(cachedPuzzles && !forceNew){
+    if(cachedPuzzles?.length && !forceNew && Date.now() - cachedAt < 300000){
 
         console.log("Serving cached puzzles");
 
@@ -662,6 +664,7 @@ No backticks.`;
 
 
         cachedPuzzles = puzzles;
+        cachedAt = Date.now();
 
 
 

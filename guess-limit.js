@@ -14,6 +14,13 @@
     <br><strong>${MAX_MISTAKES} mistakes</strong> · Each submission with a new wrong word costs one.
     Correct, unfinished, invalid and unchanged words cost nothing.
     <br>Once all four words are solved, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;
+  if (GAME_MODE === "infinite") {
+    document.querySelector("#resetDialog p").textContent =
+      "Clear your letters and restore all 8 mistakes? Any hints already used still make this an assisted puzzle.";
+    for (const id of ["hintBtn","connHintBtn"]) {
+      document.getElementById(id).title = "Using a hint means this puzzle won’t count toward your streak or solves.";
+    }
+  }
   const update = () => { tracker.textContent = `Mistakes left: ${Math.max(0, MAX_MISTAKES - mistakes)} / ${MAX_MISTAKES}`; };
   function freeze(on) {
     document.querySelectorAll(".letterBox").forEach(box => { box.readOnly = on; });
@@ -63,7 +70,15 @@
   resetPuzzle = function() {
     if (Play.round?.ended || lost || checking || !puzzles[currentPuzzle]?.answers) return;
     const attempts = currentGuesses;
-    baseReset(); currentGuesses = attempts; update(); saveGameState();
+    if (GAME_MODE === "infinite") {
+      // Clearing the board never clears a hint already used on this puzzle.
+      mistakes = 0;
+      Play.round.misses = [0,0,0,0];
+    }
+    baseReset();
+    currentGuesses = attempts;
+    update();
+    saveGameState();
   };
   const baseNext = nextPuzzle;
   nextPuzzle = async function() {

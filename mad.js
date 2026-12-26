@@ -173,10 +173,11 @@ const backupPuzzles = [
 
 function infinitePuzzle(puzzle, restoreLegacy = false) {
     if (typeof puzzle?.sentence !== "string" || typeof puzzle.connection !== "string") return null;
+    if (puzzle.sentence.length > 300 || /[{}]/.test(puzzle.sentence.replace(/\{[a-z]+\}/gi,""))) return null;
     if (/[<>]/.test(puzzle.sentence) || !/^[a-z]+$/i.test(puzzle.connection.trim())) return null;
     const connection = puzzle.connection.trim().toLowerCase();
     const answers = Array.from(puzzle.sentence.matchAll(/\{([^{}]+)\}/g), m => m[1].trim().toLowerCase());
-    if (!connection || new Set(answers).size !== 4 || answers.length !== 4 || answers.includes(connection) || answers.some(word => !/^[a-z]+$/.test(word)) || isDailyPuzzle(puzzle)) return null;
+    if (!connection || new Set(answers).size !== 4 || answers.length !== 4 || answers.includes(connection) || answers.some(word => !/^[a-z]+$/.test(word)) || (!restoreLegacy && isDailyPuzzle(puzzle))) return null;
 
     const spoilers = new Set([connection, ...answers]);
     function usableTopic(value) {
@@ -196,10 +197,54 @@ function infinitePuzzle(puzzle, restoreLegacy = false) {
     return { ...puzzle, connection, topic: topic.trim(), difficulty: levels.includes(puzzle.difficulty) ? puzzle.difficulty : "easy" };
 }
 
+// Only record puzzles that actually reached the board. A discarded prefetch
+// must never consume a puzzle. Persist this small history alongside the save.
+const historyLimit = 400;
+const connectionGap = 20;
+let infiniteHistory = [];
+function puzzleIdentity(p) {
+    const lower = p.sentence.toLowerCase();
+    return {
+        words: Array.from(lower.matchAll(/\{([a-z]+)\}/g), m => m[1]).sort().join("|"),
+        frame: lower.replace(/\{[a-z]+\}/g, " _ ").replace(/[^a-z_]+/g," ").trim(),
+        link: p.connection.trim().toLowerCase()
+    };
+}
+function rememberInfinite(p) {
+    const identity = puzzleIdentity(p);
+    if (infiniteHistory.at(-1)?.words === identity.words) return;
+    infiniteHistory.push(identity);
+    if (infiniteHistory.length > historyLimit) infiniteHistory.shift();
+}
+function freshSelector(reserved = []) {
+    const queue = reserved.map(puzzleIdentity);
+    const words = new Set([...infiniteHistory,...queue].map(p=>p.words));
+    const recent = [...infiniteHistory.slice(-connectionGap),...queue];
+    const frames = new Set(recent.map(p=>p.frame));
+    const links = new Set(recent.map(p=>p.link));
+    return function accept(p) {
+        if (!p) return false;
+        const id = puzzleIdentity(p);
+        if (words.has(id.words) || frames.has(id.frame) || links.has(id.link)) return false;
+        words.add(id.words);
+        frames.add(id.frame);
+        links.add(id.link);
+        return true;
+    };
+}
 async function prepareInfiniteSave(saved) {
     const index = saved.currentPuzzle || 0;
     const current = infinitePuzzle(saved.puzzles[index], true);
-    const upcoming = saved.puzzles.slice(index + 1).map(p => infinitePuzzle(p, true)).filter(Boolean);
+    infiniteHistory = Array.isArray(saved.infiniteHistory) ?
+        saved.infiniteHistory.slice(-historyLimit).filter(r => r && typeof r.words==="string" &&
+            typeof r.frame==="string" && typeof r.link==="string") : [];
+    if (!infiniteHistory.length) {
+        for (const old of saved.puzzles.slice(Math.max(0,index-historyLimit),index)) {
+            if (old && typeof old.sentence==="string" && typeof old.connection==="string") rememberInfinite(old);
+        }
+    }
+    const accept = freshSelector(current ? [current] : []);
+    const upcoming = saved.puzzles.slice(index + 1).map(p => infinitePuzzle(p, true)).filter(p => p && !isDailyPuzzle(p) && accept(p));
     // Solved puzzles are already recorded in historyHTML. Only the current
     // puzzle and the remaining queue are needed to resume play.
     if (current) return { ...saved, currentPuzzle: 0, puzzles: [current, ...upcoming] };
@@ -237,11 +282,10 @@ async function initialPuzzleBatch() {
 
 function queueFreshPuzzles(batch) {
     if (!puzzles[currentPuzzle]?.backup || batch[0]?.backup) return;
-    const seen = new Set(puzzles.map(p => p.sentence));
-    const fresh = batch.filter(p => !seen.has(p.sentence));
+    const remaining = puzzles.slice(currentPuzzle + 1).filter(p => !p.backup);
+    const fresh = batch.filter(freshSelector([puzzles[currentPuzzle], ...remaining]));
     if (!fresh.length) return;
     // The player may have advanced while waiting. Leave all played tiles intact.
-    const remaining = puzzles.slice(currentPuzzle + 1).filter(p => !p.backup);
     puzzles.splice(currentPuzzle + 1, puzzles.length, ...fresh, ...remaining);
     saveGameState();
 }
@@ -251,16 +295,13 @@ async function fetchInfinitePuzzles(timeout) {
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
         if (navigator.onLine === false) throw new Error("Offline");
-        const response = await fetch("/generate-puzzles?count=5" + (puzzles.length ? "&new=true" : ""), { signal: controller.signal });
+        const returning = puzzles.length || infiniteHistory.length;
+        const response = await fetch("/generate-puzzles?count=5" + (returning ? "&new=true" : ""),
+            {signal:controller.signal, cache:"no-store"});
         if (!response.ok) throw new Error("Puzzle request failed");
         const data = await response.json();
         if (Array.isArray(data)) {
-            const seen = new Set(puzzles.slice(-25).map(p => p.sentence));
-            const batch = data.map(p => infinitePuzzle(p)).filter(p => {
-                if (!p || seen.has(p.sentence)) return false;
-                seen.add(p.sentence);
-                return true;
-            });
+            const batch = data.map(p => infinitePuzzle(p)).filter(freshSelector(puzzles.slice(currentPuzzle)));
             if (batch.length) return batch;
         }
     } catch (error) {
@@ -272,9 +313,24 @@ async function fetchInfinitePuzzles(timeout) {
 }
 
 function builtInBatch() {
-    const recent = new Set(puzzles.slice(-5).map(p=>p.sentence));
-    return Array.from({length:6},()=>sparePuzzle(Play.pick())).concat(
-        backupPuzzles.filter(p => !recent.has(p.sentence)).map(p => ({...p,backup:true})));
+    const accept = freshSelector(puzzles.slice(currentPuzzle));
+    const pool = [...scenes, ...backupPuzzles];
+    const batch = [];
+    // Sample scenes without replacement. Try every variant before giving up
+    // on a scene, even when the connection has been played many times.
+    while (pool.length && batch.length < 6) {
+        const scene = pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+        if (scene.sentence) {
+            if (!isDailyPuzzle(scene) && accept(scene)) batch.push({...scene,backup:true});
+            continue;
+        }
+        const start = Math.floor(Math.random()*81);
+        for (let offset=0;offset<81;offset++) {
+            const p = sparePuzzle(scenePuzzle(scene,(start+offset)%81));
+            if (!isDailyPuzzle(p) && accept(p)) { batch.push(p); break; }
+        }
+    }
+    return batch;
 }
 
 let morePuzzlesPromise = null;
@@ -334,6 +390,7 @@ function loadPuzzle(){
     });
 
     puzzles[currentPuzzle].answers = answers;
+    if (GAME_MODE === "infinite") rememberInfinite(puzzles[currentPuzzle]);
     wordClues = answers.map(() => ({}));
     lastFocusedBox = null;
 
@@ -665,51 +722,24 @@ function checkConnection(){
     box.classList.remove("connectionWrong");
     box.classList.remove("connectionCorrect");
 
-    if(connectionsMatch(guess, puzzles[currentPuzzle].connection)){
-
-    box.classList.add("connectionCorrect");
-    document.getElementById("connectionStatus").textContent = "Correct connection!";
-
-
-    if (scoredCurrent) {
-            puzzleSolved = true;
-            document.getElementById("connectionStatus").textContent = "Solved again!";
-            saveGameState();
-
-            return;
+    if (connectionsMatch(guess, puzzles[currentPuzzle].connection)) {
+        box.classList.add("connectionCorrect");
+        puzzleSolved = true; // Finished, including an assisted completion.
+        document.getElementById("connectionStatus").textContent =
+            Play.assisted() ? "Finished with hints." : "Correct connection!";
+        if (!scoredCurrent && !Play.assisted()) {
+            streak++;
+            totalSolved++;
+            puzzlesSolved++;
+            totalGuesses += currentGuesses;
+            bestGuess = Math.min(bestGuess, currentGuesses);
+            bestStreak = Math.max(streak, bestStreak);
+            updateStats();
+            addPuzzleToHistory(puzzles[currentPuzzle], currentGuesses);
         }
         scoredCurrent = true;
-        // Update stats
-    streak++;
-
-    totalSolved++;
-    puzzleSolved = true;
-    puzzlesSolved++;
-    totalGuesses += currentGuesses;
-    bestGuess = Math.min(bestGuess, currentGuesses);
-
-
-    if(streak > bestStreak){
-
-        bestStreak = streak;
-
-    }
-
-
-    updateStats();
-
-
-
-    addPuzzleToHistory(puzzles[currentPuzzle], currentGuesses);
-
-    saveGameState();
-
-
-
-
-}
-    else{
-
+        saveGameState();
+    } else {
         box.classList.add("connectionWrong");
         document.getElementById("connectionStatus").textContent = "Not quite. Try again.";
         streak = 0;
@@ -1247,6 +1277,7 @@ function saveGameState(){
 
         let state = {
             runId: Play.runId,
+            infiniteHistory: GAME_MODE === "infinite" ? infiniteHistory : undefined,
             round: Play.round,
             puzzles: puzzles,
             currentPuzzle: currentPuzzle,
@@ -1513,8 +1544,11 @@ function updateHintTracker(){
 
     if(!tracker) return;
 
-    tracker.innerHTML =
-        `Hints used · ${hintsUsedCurrent}/4`;
+    tracker.textContent = `Word hints · ${hintsUsedCurrent}/4`;
+    if (GAME_MODE === "infinite") {
+        tracker.textContent += Play.assisted() ?
+            " · Assisted · No streak or solve credit" : " · Use no hints to earn a solve";
+    }
 
 }
 
@@ -1532,6 +1566,7 @@ function useConnectionHint(){
     Play.round.hints++;
     connHintsUsed++;
     connHintsUsedTotal++;
+    updateHintTracker();
 
     if(connHintsUsed >= 4){
 
