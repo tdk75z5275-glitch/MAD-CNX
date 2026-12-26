@@ -1427,6 +1427,7 @@ function restoreGameState(state){
 // =========================
 
 function resetPuzzle(){
+    if (GAME_MODE === "daily") return;
     clearTimeout(advanceTimer);
     advanceTimer = null;
     puzzleSolved = false;
@@ -1496,7 +1497,7 @@ function revealBoxAnswer(box){
 }
 
 function useHint(){
-    if (Play.round.ended) return;
+    if (GAME_MODE === "daily" || Play.round.ended) return;
 
     let boxes = Array.from(document.querySelectorAll(".letterBox"));
     let unsolved = boxes.filter(box => !box.disabled);
@@ -1558,6 +1559,7 @@ function updateHintTracker(){
 // =========================
 
 function useConnectionHint(){
+    if (GAME_MODE === "daily") return;
 
     let answer = puzzles[currentPuzzle].connection;
     let hintDisplay = document.getElementById("connectionHintText");

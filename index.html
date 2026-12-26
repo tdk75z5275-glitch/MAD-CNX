@@ -31,16 +31,16 @@
 <h2 id="puzzleTopic" aria-live="polite"></h2>
 <div class="question" role="group" aria-label="Puzzle sentence">Loading puzzle…</div>
 <div id="puzzleControls" inert>
-<button id="hintBtn">Hint</button><button id="submitBtn" class="primary">Submit Words</button><button id="resetBtn">Reset</button>
+<button id="hintBtn" data-assist hidden>Hint</button><button id="submitBtn" class="primary">Submit Words</button><button id="resetBtn" data-assist hidden>Reset</button>
 </div>
 <div id="statusMessage" role="status"></div>
-<div id="trackers"><div id="hintTracker"></div></div>
+<div id="trackers"><div id="hintTracker" data-assist hidden></div></div>
 <details id="feedbackDetails" hidden><summary>Letter feedback</summary><div id="letterFeedback"></div></details>
 </div>
 <div id="connectionBox">
 <h3>What connects the four words?</h3>
-<div class="actions"><input id="connectionGuess" type="text" placeholder="One word" aria-label="Connection guess" autocomplete="off" autocorrect="off" spellcheck="false"><button id="connectionBtn" class="primary">Submit Connection</button><button id="connHintBtn" aria-label="Connection hint">Hint</button></div>
-<div id="connectionStatus" role="status"></div><div id="connectionHintText"></div>
+<div class="actions"><input id="connectionGuess" type="text" placeholder="One word" aria-label="Connection guess" autocomplete="off" autocorrect="off" spellcheck="false"><button id="connectionBtn" class="primary">Submit Connection</button><button id="connHintBtn" data-assist hidden aria-label="Connection hint">Hint</button></div>
+<div id="connectionStatus" role="status"></div><div id="connectionHintText" data-assist hidden></div>
 </div>
 </section>
 <section id="finish" aria-labelledby="resultTitle" hidden>
@@ -130,10 +130,12 @@
 <dialog id="help" aria-labelledby="helpTitle">
 <div class="heading"><h2 id="helpTitle">How to play</h2><button data-close aria-label="Close help">×</button></div>
 <div id="instructionsBox"></div>
-<p>Hint prioritizes the selected word, placing yellow letters first. The fourth hint reveals the remaining letters. <strong>Infinite</strong> · Reset clears the board and restores all 8 mistakes. A word or connection hint marks this puzzle as assisted, even if you reset or reload. Finish it to continue, but it won’t add a solve or extend your streak. Your next puzzle starts fresh.</p>
-<p><strong>Daily and other modes</strong> · Reset keeps your mistake count. You can still earn a solve after using a hint.</p>
+<p><strong>Daily</strong> · You get one attempt each day, with 8 mistakes and no hints or resets. Come back anytime before midnight UTC to finish the same puzzle.</p>
+<p data-assist hidden>Hint starts with the selected word and places yellow letters first. The fourth hint reveals the remaining letters.</p>
+<p data-assist hidden><strong>Infinite</strong> · Reset clears the board and restores all 8 mistakes. A word or connection hint marks this puzzle as assisted, even if you reset or reload. Finish it to continue, but it won’t add a solve or extend your streak. Your next puzzle starts fresh.</p>
+<p data-assist hidden><strong>Other modes</strong> · Reset keeps your mistake count. You can still earn a solve after using a hint.</p>
 <p>Use Play more for different games. Survival carries your eight mistakes across puzzles. Speed gives you three minutes, including time away from the game. Blind hides the topic. Weekly gives everyone the same five boards. Each category has four difficulty levels based on word length. Adaptive uses recent results to pick the next level.</p>
-<p>Daily changes at midnight UTC. Infinite gives you another puzzle after each round. Each mode keeps its own stats.</p>
+<p>Infinite gives you another puzzle after each round. Each mode keeps its own stats.</p>
 <button data-open="practice" class="primary">Try a practice round</button>
 </dialog>
 <dialog id="practice" aria-labelledby="practiceTitle">
@@ -174,7 +176,7 @@
 <p class="muted">GitHub requires sign-in. You can review your text and game mode there before posting publicly, or copy the report to share yourself.</p>
 <div class="actions"><button id="copyReport">Copy report</button><button class="primary" id="openReport">Review on GitHub ↗</button></div><div role="status" id="reportStatus"></div>
 </dialog>
-<dialog id="resetDialog" aria-labelledby="resetTitle">
+<dialog id="resetDialog" data-assist aria-labelledby="resetTitle">
 <div class="heading"><h2 id="resetTitle">Reset this puzzle?</h2></div>
 <p>Your letters and hints will clear. Mistakes already used still count.</p>
 <div class="actions"><button data-close autofocus>Cancel</button><button id="confirmReset" class="primary">Reset puzzle</button></div>

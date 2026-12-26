@@ -87,8 +87,14 @@
   document.querySelectorAll("[data-close]").forEach(button => {
     button.onclick = () => button.closest("dialog").close();
   });
-  byId("resetBtn").onclick = () => openPanel("resetDialog");
-  byId("confirmReset").onclick = () => { byId("resetDialog").close(); resetPuzzle(); };
+  document.querySelectorAll("[data-assist]").forEach(element => {
+    if (Play.mode === "daily") element.remove();
+    else element.hidden = false;
+  });
+  if (Play.mode !== "daily") {
+    byId("resetBtn").onclick = () => openPanel("resetDialog");
+    byId("confirmReset").onclick = () => { byId("resetDialog").close(); resetPuzzle(); };
+  }
 
   const reportText = () => byId("report").value.trim();
   const reportTitle = () => byId("kind").value + " · " + Play.name;

@@ -68,7 +68,7 @@
   };
   const baseReset = resetPuzzle;
   resetPuzzle = function() {
-    if (Play.round?.ended || lost || checking || !puzzles[currentPuzzle]?.answers) return;
+    if (GAME_MODE === "daily" || Play.round?.ended || lost || checking || !puzzles[currentPuzzle]?.answers) return;
     const attempts = currentGuesses;
     if (GAME_MODE === "infinite") {
       // Clearing the board never clears a hint already used on this puzzle.

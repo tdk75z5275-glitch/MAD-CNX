@@ -5,6 +5,7 @@
  const dateAt=n=>new Date(Date.parse(Play.today)-86400000*n).toISOString().slice(0,10);
  const set=(id,text)=>el(id).textContent=text;
  const clock=seconds=>Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+ const hintSummary=r=>mode==="daily"&&!r.hints?"":" · "+r.hints+" hint"+(r.hints===1?"":"s");
  const xpLabel=d=>"Level "+(1+Math.floor(d.xp/100))+" · "+d.xp+" XP";
  const streakLength=d=>{
    const start=d.days[Play.today]?0:1;
@@ -143,7 +144,7 @@
    set("reward",[r.xp?"+"+r.xp+" XP":"",...(r.badges||[])].filter(Boolean).join(" · "));
    set("resultTitle","The connection was "+p.connection.toUpperCase());
    set("explain",p.sentence.replace(/[{}]/g,"")+(typeof p.why==="string"?" "+p.why:""));
-   set("recap",clock(r.seconds)+" · "+r.mistakes+" / 8 mistakes · "+r.hints+" hint"+(r.hints===1?"":"s"));
+   set("recap",clock(r.seconds)+" · "+r.mistakes+" / 8 mistakes"+hintSummary(r));
    const peak=Math.max(...r.misses);
    set("breakdown",peak?"Most retries · "+r.misses.flatMap((n,i)=>n===peak?[p.answers[i]]:[]).join(", ")+" ("+peak+")":
       !r.hints&&won?"All four words without a miss":"Word misses · "+r.misses.join(" / "));
@@ -175,7 +176,7 @@
    const url=new URL(location.pathname,location.origin);
    if(mode==="weekly")url.search="?mode=weekly";
    const text=["MAD-CNX · "+Play.name+" · "+r.day,grid+" "+(r.won?(r.assisted?"Assisted":"Solved"):"Unsolved"),
-     (8-r.mistakes)+"/8 left · "+r.hints+" hints · "+clock(r.seconds),
+     (8-r.mistakes)+"/8 left"+hintSummary(r)+" · "+clock(r.seconds),
      ["speed","survival","weekly"].includes(mode)?r.solved+" solved":null,url.href].filter(Boolean).join("\n");
    share(text,"shareStatus",true);
  };

@@ -137,7 +137,7 @@
    const list=document.createElement("ol");
    for(const r of rows){
      const li=document.createElement("li");
-     li.textContent=r.name+(r.id===board.id?" (you)":"")+" · "+(r.won?"Solved":"Lost")+" · "+r.mistakes+" misses · "+r.hints+" hints · "+r.seconds+"s";
+     li.textContent=r.name+(r.id===board.id?" (you)":"")+" · "+(r.won?"Solved":"Lost")+" · "+r.mistakes+" misses"+(match||r.hints?" · "+r.hints+" hints":"")+" · "+r.seconds+"s";
      if(!match&&r.id!==board.id){
        const b=document.createElement("button"),followed=friends().includes(r.id);
        b.textContent=followed?"Remove":"Add friend";
