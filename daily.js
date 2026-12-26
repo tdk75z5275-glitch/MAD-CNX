@@ -94,12 +94,20 @@ Arts|writing,book,literature|The final draft|The {author,writer,editor} rewrote 
     return {id,category,connection,aliases,topic,pattern,why,variants};
 });
 const levels=["easy","medium","hard","expert"];
+// Keep alternate connections only when they are not visible on the board.
+function validAliases({aliases, sentence, topic, connection}) {
+    if (!Array.isArray(aliases)) return [];
+    const visible = new Set([connection, ...((sentence+" "+topic).toLowerCase().match(/[a-z]+/g)||[])]);
+    return [...new Set(aliases.filter(a => typeof a === "string" && /^[a-z]{1,20}$/.test(a) && !visible.has(a)))].slice(0,8);
+}
 function scenePuzzle(scene,variant) {
     const words=scene.variants[variant];
     let i=0;
-    return {sentence:scene.pattern.replace(/\{[^}]+\}/g,()=>"{"+words[i++]+"}"),
+    const puzzle = {sentence:scene.pattern.replace(/\{[^}]+\}/g,()=>"{"+words[i++]+"}"),
         connection:scene.connection, aliases:scene.aliases, topic:scene.topic, why:scene.why,
         difficulty:levels[Math.min(3,Math.floor(variant/20))], category:scene.category,scene:scene.id,variant};
+    puzzle.aliases = validAliases(puzzle);
+    return puzzle;
 }
 function scheduledPuzzle(day) {
     const round=Math.floor(day/scenes.length);
@@ -110,17 +118,29 @@ function scheduledPuzzle(day) {
 // Reserve one new lead word per scene for Infinite. These combinations
 // never enter the Daily calendar, even in an offline game.
 const alternateLeads = [
- "rookie striker fan opponent cabin class",
- "eyepiece technician supply geologist storm microbe",
- "trio drummer lesson musician piccolo nail",
+ "rookie fullback slugger canister cabin class",
+ "eyepiece technician dynamo geologist storm microbe",
+ "trio drummer lesson musician piccolo fingernail",
  "wristband star cartoonist phantom stranger producer",
- "butter apprentice manager cheese cabbage saucepan",
+ "marinara apprentice manager cheese cabbage saucepan",
  "turtle snake monkey willow beetle steam",
  "copilot attendant skipper manager climber motorist",
  "illustrator sculptor reporter actress apprentice novelist"
 ].join(" ").split(" ");
 function sparePuzzle(p) {
-    return {...p, sentence:p.sentence.replace(/\{[a-z]+\}/i,"{"+alternateLeads[p.scene]+"}"),backup:true};
+    const [lead,second,third,last]=[...p.sentence.matchAll(/\{[a-z]+\}/g)].map(m=>m[0]);
+    const first="{"+alternateLeads[p.scene]+"}";
+    const lines={
+        baseball:`The ${first} swung at the ${second}, connected with the ${third} and ran out a ${last}.`,
+        tennis:`The ${second} opened a ${first} of balls and practiced a ${third} on the far side of the ${last}.`,
+        electricity:`Power from a ${first} passed through the ${second} and a ${third} before reaching the ${last}.`,
+        guitar:`The ${third} brushed the ${second} with a ${first} and felt the ${last} vibrate.`,
+        driving:`The ${first} pulled off the ${last} and found ${second} near a roadside ${third}.`
+    };
+    const sentence = lines[p.connection] || p.sentence.replace(lead,first);
+    const backup = {...p,sentence,backup:true};
+    backup.aliases = validAliases(backup);
+    return backup;
 }
 
 // Append only. Each row is one distinct dated puzzle, not a set of
@@ -305,7 +325,7 @@ safari|A wildlife drive|From our open *jeep, we spotted a *lion watching a *zebr
 kiln,ceramics|Turning up the heat|We stacked each glazed *pot on a *shelf inside the brick *oven and slowly raised the *temperature.
 compost,composting|From scraps to soil|I buried a banana *peel beneath dry *leaves and let the *worms turn the *pile into rich soil.
 tennis|Advantage server|A powerful *serve clipped the *net, but the next *rally ended with a winning *backhand.
-fortress,siege|Under siege|A stone *wall protected the *city while defenders on the *ramparts watched the approaching *army.
+fortress,siege|Behind the gates|A stone *wall protected the *city while defenders on the *ramparts watched the approaching *army.
 submarine|Hidden depths|The *captain raised the *periscope while a *sonar operator listened for the faint *echo.
 wax|A useful coating|The *candle maker used leftover material to seal a *letter, polish a *floor and waterproof a *coat.|A thin layer of this material can seal paper, shine wood or repel water.
 jungle,rainforest|A canopy overhead|A *monkey swung from a *vine above a bright *parrot sheltering from the tropical *rain.

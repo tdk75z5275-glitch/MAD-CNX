@@ -34,7 +34,22 @@ const Play = (() => {
       !/^[a-z]{1,20}$/.test(connection) || /[{}]/.test(sentence.replace(/\{[a-z]+\}/gi,"")) ||
       sentence.length>300 || topic.length>80 || !/[a-z]/i.test(topic)) return null;
     if ((topic.toLowerCase().match(/[a-z]+/g)||[]).some(w=>words.includes(w)||w===connection)) return null;
-    return {sentence,topic,connection,difficulty:"custom"};
+    const puzzle = {sentence,topic,connection,difficulty:"custom"};
+    let aliases=p.aliases;
+    // Older invites carried no aliases. Recover only exact built-in boards.
+    if (aliases === undefined) {
+      const exact=q=>q.connection===connection && q.sentence===sentence;
+      aliases=dailyCalendar.find(exact)?.aliases;
+      const scene=scenes.find(q=>q.connection===connection);
+      if (!aliases && scene) {
+        for(let i=0;i<scene.variants.length;i++) {
+          const variant=scenePuzzle(scene,i);
+          if(exact(variant)||exact(sparePuzzle(variant))){aliases=scene.aliases;break;}
+        }
+      }
+    }
+    puzzle.aliases=validAliases({...puzzle,aliases});
+    return puzzle;
   };
   let shared = null, invalid=false;
   const payload=location.hash.slice(1);
@@ -85,7 +100,7 @@ const Play = (() => {
     const u=new URL(location.pathname,location.origin);
     u.searchParams.set("mode",kind);
     u.searchParams.set("run",crypto.randomUUID());
-    u.hash=pack({sentence,topic,connection});
+    u.hash=pack({sentence,topic,connection,aliases:validAliases(p)});
     return u.href;
   }
   return {mode,name:labels[mode],extra,category,level,key,runId,read,write,data,pick,prepare,

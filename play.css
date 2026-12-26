@@ -58,3 +58,90 @@ html:not(.motion) .statValue{animation:rise .3s ease}
 #socialBoard button{padding:5px 8px;font-size:.84rem}
 #cloudStatus,#matchStatus{color:var(--accent)}
 #finish .primary{color:#211338}
+
+/* Board and navigation */
+:root{--hairline:color-mix(in srgb,var(--border) 32%,transparent);--surface:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+body{background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--accent) 6%,transparent),transparent 36rem),var(--bg);min-height:100dvh}
+.contrast body{background:var(--bg)}
+#header{border-color:var(--hairline)}
+h1 img{border-radius:11px}
+.modeTabs{border:1px solid var(--hairline);border-radius:16px;padding:4px;gap:2px}
+.modeTabs a,.modeTabs button,.tools button,.heading button{min-width:48px;min-height:48px}
+.modeTabs a,.modeTabs button{border-radius:11px;padding:9px 16px}
+.tools button,.heading button{width:48px}
+.tools button:hover,.heading button:hover{background:var(--surface)}
+button.primary,[aria-current=page]{box-shadow:0 3px 10px #0001}
+button.primary{min-height:48px;border-radius:12px}
+button:enabled:hover{text-decoration:none}
+#newerGame{background:var(--panel);border:1px solid var(--accent);border-radius:12px;margin:12px auto;padding:12px}
+#newerGame button{margin:5px}
+#questionBox{padding-top:clamp(18px,3.5vh,36px)}
+#questionBox .meta{flex-wrap:wrap;gap:4px 14px;font-size:.8rem;font-variant-numeric:tabular-nums}
+#dailyClock,#currentDifficulty{display:inline-flex;align-items:center;gap:6px;color:var(--accent)}
+#dailyClock:before{content:"";display:inline-block;width:11px;height:11px;border:1.5px solid;border-radius:50%;background:linear-gradient(currentColor,currentColor) center 25%/1.5px 4px no-repeat,linear-gradient(currentColor,currentColor) 72% 52%/4px 1.5px no-repeat}
+#puzzleTopic{font-size:clamp(1.35rem,3.4vw,1.9rem);letter-spacing:-.025em;margin:7px auto 18px}
+.question{line-height:2.55;margin-bottom:20px}
+.wordGroup{gap:4px;margin:5px 1px}
+.letterBox,.large .letterBox{border-radius:8px;width:min(2.75rem,max(26px,calc((100vw - 28px)/var(--letters) - 4px)));height:3rem;border-width:1.5px}
+.letterBox.present{border-bottom-width:5px}
+.letterBox.active{outline-width:2.5px;outline-offset:1px}
+.letterBox:focus-visible{outline-color:var(--accent)}
+.letterBox.active.present,.letterBox.active.wrong{outline-offset:1px}
+#puzzleControls{gap:10px}
+#puzzleControls button{min-height:48px;font-size:.95rem;padding:8px 18px}
+#puzzleControls #submitBtn{min-width:min(210px,100%);font-weight:720}
+#trackers{margin-top:14px}
+#mistakeTracker{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px}
+.attemptDots{display:flex;gap:4px}
+.attemptDots i{width:9px;height:9px;border-radius:50%;background:currentColor;border:1px solid}
+.attemptDots .spent{background:none;border-color:var(--border)}
+#hintTracker{font-size:.82rem}
+#keyboard{background:transparent;max-width:650px;padding-top:12px}
+#keyboardLabel{letter-spacing:.025em}
+.key{min-height:52px;border-radius:9px;font-weight:690}
+#statsBox{border-color:var(--hairline);padding:18px 0}
+.statValue{font-size:1.27rem;font-variant-numeric:tabular-nums}
+#guessWords button,summary,#historyToggle,footer button{min-height:48px}
+.guessPanel{border:1px solid var(--hairline)}
+dialog{border-color:var(--hairline);box-shadow:0 18px 70px #0004}
+dialog h2{letter-spacing:-.025em}
+dialog button{min-height:48px}
+#connectionBox{padding-top:6px}
+#connectionBox input,#connectionBox button{min-height:48px}
+@media(max-width:600px){
+  #header{gap:4px 0;padding:4px 0}
+  .tools{gap:0}
+  .tools svg{width:23px;height:23px}
+  .modeTabs{width:min(100%,390px);padding:3px}
+  .modeTabs a,.modeTabs button{padding:7px 3px;font-size:.91rem;flex:1}
+  .modeTabs button{flex:1.36}
+  #questionBox{padding-top:13px}
+  #puzzleTopic{margin-bottom:10px}
+  .question{line-height:2;margin-bottom:14px}
+  .wordGroup{margin:4px 1px}
+  .letterBox,.large .letterBox{height:46px;width:min(44px,max(26px,calc((100vw - 28px)/var(--letters) - 4px)))}
+  .large .letterBox{height:50px}
+  #puzzleControls{gap:6px}
+  #puzzleControls button{padding:7px 12px;font-size:.9rem}
+  #puzzleControls #submitBtn{min-width:0;padding-inline:18px}
+  [data-game-mode=daily] #puzzleControls #submitBtn{width:min(75%,260px)}
+  #keyboard{background:var(--bg);box-shadow:0 -8px 10px -8px var(--bg);gap:5px;padding-top:7px}
+  .keyboardRow{gap:3px}
+  .key{min-height:48px;border-radius:7px}
+  .clueTools{column-gap:12px}
+  .clueTools summary{font-size:.84rem}
+  #statsBox{gap:8px 12px;display:grid;grid-template-columns:repeat(6,1fr);font-size:.82rem}
+  #statsBox>div{grid-column:span 2}
+  #statsBox>div:nth-child(4){grid-column:2/span 2}
+  #guessWords button{min-height:44px}
+  #connectionGuess{width:100%;max-width:350px}
+  #connectionBox h3{font-size:1.05rem}
+}
+@media(max-width:365px){
+  #header h1{font-size:.92rem;gap:5px}
+  #header img{width:26px;height:26px}
+  .tools button{width:44px;min-width:44px}
+  .modeTabs a,.modeTabs button{font-size:.84rem}
+  #puzzleControls button,#puzzleControls #submitBtn{padding-inline:8px}
+  #questionBox .meta{font-size:.75rem;gap:4px 8px}
+}

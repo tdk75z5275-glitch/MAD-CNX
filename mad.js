@@ -1,7 +1,24 @@
 const GAME_MODE = Play.mode;
 document.documentElement.dataset.gameMode = GAME_MODE;
-const DAILY_DATE = new Date().toISOString().slice(0, 10);
+const DAILY_DATE = Play.today;
 const STATE_KEY = Play.key;
+// Compare with what this tab actually loaded, including older unversioned saves.
+// A delayed lookup or prefetch must never commit over another tab's newer game.
+let savedSnapshot;
+function activeSave() {
+    if (GAME_MODE === "daily" && Play.rollover()) return false;
+    if (savedSnapshot === undefined) return true;
+    try {
+        if (localStorage.getItem(STATE_KEY) === savedSnapshot) return true;
+    } catch { return true; } // Allow play without storage.
+    const warning = document.getElementById("newerGame");
+    if (warning.hidden) {
+        warning.hidden = false;
+        warning.scrollIntoView?.({block:"nearest"});
+    }
+    for (const id of ["gameArea","keyboard","finish"]) document.getElementById(id).inert = true;
+    return false;
+}
 let advanceTimer = null;
 let scoredCurrent = false;
 
@@ -44,6 +61,10 @@ let connHintsUsedTotal = 0;
 // =========================
 
 window.onload = async function () {
+    document.getElementById("refreshGame").onclick = () => location.reload();
+    window.addEventListener("storage", event => {
+        if (event.key === STATE_KEY || event.key === null) activeSave();
+    });
 
     document
         .getElementById("submitBtn")
@@ -69,6 +90,9 @@ window.onload = async function () {
     document.getElementById(Play.extra ? "moreTab" : GAME_MODE + "Tab").setAttribute("aria-current", "page");
     document.getElementById("modeLabel").textContent = GAME_MODE === "daily" ? "Daily · " + DAILY_DATE + " (UTC)" : "Infinite · keep playing";
     let saved = loadGameState();
+    const resumed = saved?.round && saved.runId === Play.runId &&
+        (GAME_MODE !== "infinite" || saved.currentPuzzle === 0) &&
+        (GAME_MODE !== "daily" || saved.day === DAILY_DATE);
     if (Play.extra) saved = Play.prepare(saved);
     if (GAME_MODE === "infinite" && Array.isArray(saved?.puzzles)) {
         saved = await prepareInfiniteSave(saved);
@@ -84,7 +108,6 @@ window.onload = async function () {
     if(saved && Array.isArray(saved.puzzles) && saved.puzzles.length > 0){
 
         restoreGameState(saved);
-        if (GAME_MODE !== "daily" && !advancingPuzzle) saveGameState();
 
     } else {
 
@@ -100,7 +123,7 @@ window.onload = async function () {
     }
 
 
-    Play.ready();
+    Play.ready(!!resumed);
     if (pendingFirstBatch) {
         pendingFirstBatch.then(queueFreshPuzzles);
         pendingFirstBatch = null;
@@ -365,7 +388,7 @@ function loadPuzzle(){
 
         answers.push(word.toLowerCase());
 
-        let html = `<span class="wordGroup" data-word="${answers.length - 1}">`;
+        let html = `<span class="wordGroup" data-word="${answers.length - 1}" style="--letters:${word.length}">`;
 
         for(let i = 0; i < word.length; i++){
 
@@ -472,6 +495,13 @@ function clearWordHistory(answers) {
     wordGuesses = answers.map(() => []);
     historyWord = 0;
     const history = document.getElementById("guessHistory");
+    history.ontoggle = () => {
+        if (history.open) {
+            const rows = document.getElementById("guessRows");
+            rows.scrollTop = rows.scrollHeight;
+            keepHistoryVisible();
+        }
+    };
     history.open = false;
     history.hidden = true;
     document.getElementById("guessRows").replaceChildren();
@@ -484,6 +514,18 @@ function clearWordHistory(answers) {
         tabs.appendChild(button);
     });
     document.querySelectorAll(".wordGroup.hasGuesses").forEach(group => group.classList.remove("hasGuesses"));
+}
+
+// When the mobile keyboard sticks to the bottom, the document viewport
+// extends behind it. Bring the open panel just above the keyboard.
+function keepHistoryVisible() {
+    if (!matchMedia("(max-width:600px) and (min-height:511px)").matches) return;
+    const history = document.getElementById("guessHistory");
+    const keyboard = document.getElementById("keyboard");
+    if (!history.open || history.hidden || keyboard.hidden) return;
+    const bottom = history.getBoundingClientRect().bottom;
+    const overflow = bottom + 10 - keyboard.getBoundingClientRect().top;
+    if (overflow > 0) window.scrollBy(0,overflow);
 }
 
 // Only scored submissions enter the history. Re-score saved strings against
@@ -522,6 +564,7 @@ function showWordHistory(index) {
         rows.appendChild(row);
     });
     rows.scrollTop = rows.scrollHeight;
+    keepHistoryVisible();
 }
 
 function selectBox(box) {
@@ -690,7 +733,7 @@ function pendingWords() {
         if (boxes.some(box => !box.value)) return;
         if (!boxes.some(box => !box.disabled && !box.dataset.status)) return;
         const guess = boxes.map(box => box.value).join("").toLowerCase();
-        words.push({ boxes, guess, answer: answers[index] });
+        words.push({ boxes, guess, answer: answers[index], repeated: wordGuesses[index].includes(guess) });
     });
     return words;
 }
@@ -719,10 +762,10 @@ function revealWords(words) {
     const stagger = reduce ? 0 : 44;
     const misses = [];
 
-    for (const { boxes, guess, answer } of words) {
+    for (const { boxes, guess, answer, repeated } of words) {
         const scores = scoreLetters(guess, answer);
         const group = boxes[0].closest(".wordGroup");
-        wordGuesses[group.dataset.word].push(guess);
+        if (!repeated) wordGuesses[group.dataset.word].push(guess);
         group.classList.add("hasGuesses");
         boxes.forEach((box, i) => {
             if (box.disabled) return;
@@ -772,15 +815,10 @@ function showConnectionIfReady() {
 function connectionsMatch(guess, answer){
 
     const p=puzzles[currentPuzzle];
-    if (p?.connection===answer && Array.isArray(p.aliases) && p.aliases.some(alias=>alias===guess || alias+"s"===guess)) return true;
-    if(guess === answer) return true;
-
-    if(guess + "s" === answer) return true;
-
-    if(answer + "s" === guess) return true;
-
-    return false;
-
+    if (guess === answer) return true;
+    if (p?.answers?.includes(guess) || p?.topic?.toLowerCase().split(/[^a-z]+/).includes(guess)) return false;
+    if (guess + "s" === answer || answer + "s" === guess) return true;
+    return p?.connection === answer && validAliases(p).some(alias => guess === alias || guess === alias + "s");
 }
 
 
@@ -803,7 +841,7 @@ function checkConnection(){
         document.getElementById("connectionStatus").textContent =
             Play.assisted() ? "Finished with hints." : "Correct connection!";
         if (!scoredCurrent && !Play.assisted()) {
-            streak++;
+            if (GAME_MODE !== "daily") streak++;
             totalSolved++;
             puzzlesSolved++;
             totalGuesses += currentGuesses;
@@ -813,13 +851,11 @@ function checkConnection(){
             addPuzzleToHistory(puzzles[currentPuzzle], currentGuesses);
         }
         scoredCurrent = true;
-        saveGameState();
     } else {
         box.classList.add("connectionWrong");
         document.getElementById("connectionStatus").textContent = "Not quite. Try again.";
-        streak = 0;
+        if (GAME_MODE !== "daily") streak = 0;
         updateStats();
-        saveGameState();
 
     }
 
@@ -869,8 +905,6 @@ async function nextPuzzle(){
 
 
     loadPuzzle();
-
-    saveGameState();
 
 
 }
@@ -1341,6 +1375,7 @@ function getDifficultyClass(difficulty){
 // =========================
 
 function saveGameState(){
+    if (!activeSave()) return;
 
     try{
 
@@ -1359,6 +1394,7 @@ function saveGameState(){
 
         let state = {
             runId: Play.runId,
+            ...Play.limitState(),
             infiniteHistory: GAME_MODE === "infinite" ? infiniteHistory : undefined,
             round: Play.round,
             puzzles: puzzles,
@@ -1386,7 +1422,10 @@ function saveGameState(){
             historyHTML: document.getElementById("historyList").innerHTML
         };
 
-        localStorage.setItem(STATE_KEY, JSON.stringify(state));
+        const snapshot = JSON.stringify(state);
+        if (!activeSave() || snapshot === savedSnapshot) return;
+        localStorage.setItem(STATE_KEY, snapshot);
+        savedSnapshot = snapshot;
 
     }catch(error){
 
@@ -1400,6 +1439,7 @@ function loadGameState(){
 
     try{
         const raw = localStorage.getItem(STATE_KEY);
+        savedSnapshot = raw;
         if (!raw) return null;
         const saved = JSON.parse(raw);
         if (!Array.isArray(saved?.puzzles)) return null;
@@ -1433,8 +1473,8 @@ function restoreGameState(state){
     puzzlesSolved = state.puzzlesSolved || 0;
     totalGuesses = state.totalGuesses || 0;
     bestGuess = state.bestGuess ?? Infinity;
-    streak = state.streak || 0;
-    bestStreak = state.bestStreak || 0;
+    streak = GAME_MODE === "daily" ? Play.dailyStreak() : state.streak || 0;
+    bestStreak = Math.max(streak, state.bestStreak || 0);
     totalSolved = state.totalSolved || 0;
     hintsUsedCurrent = state.hintsUsedCurrent || 0;
     hintsUsedTotal = state.hintsUsedTotal || 0;
@@ -1536,7 +1576,7 @@ function resetPuzzle(){
 
     });
 
-    currentGuesses = 0;
+    Play.round.triedConnections = [];
     hintsUsedCurrent = 0;
     connHintsUsed = 0;
 
@@ -1590,7 +1630,7 @@ function revealBoxAnswer(box){
 }
 
 function useHint(){
-    if (GAME_MODE === "daily" || Play.round.ended) return;
+    if (GAME_MODE === "daily" || Play.round.ended || !activeSave()) return;
 
     let boxes = Array.from(document.querySelectorAll(".letterBox"));
     let unsolved = boxes.filter(box => !box.disabled);
@@ -1652,7 +1692,7 @@ function updateHintTracker(){
 // =========================
 
 function useConnectionHint(){
-    if (GAME_MODE === "daily") return;
+    if (GAME_MODE === "daily" || !activeSave()) return;
 
     let answer = puzzles[currentPuzzle].connection;
     let hintDisplay = document.getElementById("connectionHintText");

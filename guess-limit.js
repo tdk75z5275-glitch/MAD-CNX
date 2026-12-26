@@ -13,16 +13,26 @@
     <strong>Keyboard</strong> · Select a word to see only its clues. Yellow means a letter still needs a spot, even if another copy is locked in. A × on a yellow key means you already tried that letter in the selected spot. You can still type it.
     <p><strong>Guess history</strong> · Tap a word to see your previous guesses with their original colors. Switch words in the history panel or tap its heading to close it. Reviewing guesses is free.</p>
     <br><strong>${MAX_MISTAKES} mistakes</strong> · Each submission with a new wrong word costs one.
-    Correct, unfinished, invalid and unchanged words cost nothing.
-    <br>Once all four words are solved, guess their one-word connection. A wrong connection costs one mistake and resets your streak.`;
+    Correct, unfinished, invalid and unchanged words cost nothing. Repeating a word in the same blank or a connection guess is free.
+    <br>Once all four words are solved, guess their one-word connection. Each new wrong connection costs one mistake. Daily streaks count consecutive days solved. In other modes a wrong connection resets your streak.`;
   if (GAME_MODE === "infinite") {
     document.querySelector("#resetDialog p").textContent =
-      "Clear your letters and restore all 8 mistakes? Any hints already used still make this an assisted puzzle.";
+      "Clear the board and restore all 8 mistakes? Earlier mistakes still affect XP and perfect solves. Hints still count.";
     for (const id of ["hintBtn","connHintBtn"]) {
       document.getElementById(id).title = "Using a hint means this puzzle won’t count toward your streak or solves.";
     }
   }
-  const update = () => { tracker.textContent = `Mistakes left: ${Math.max(0, MAX_MISTAKES - mistakes)} / ${MAX_MISTAKES}`; };
+  const count = document.createElement("span");
+  const dots = document.createElement("span");
+  dots.className = "attemptDots";
+  dots.setAttribute("aria-hidden", "true");
+  for(let i=0;i<MAX_MISTAKES;i++) dots.append(document.createElement("i"));
+  tracker.append(count,dots);
+  const update = () => {
+    const remaining = Math.max(0, MAX_MISTAKES - mistakes);
+    count.textContent = `Mistakes left: ${remaining} / ${MAX_MISTAKES}`;
+    [...dots.children].forEach((dot,i)=>dot.classList.toggle("spent",i>=remaining));
+  };
   function freeze(on) {
     document.querySelectorAll(".letterBox").forEach(box => { box.readOnly = on; });
     ["submitBtn", "hintBtn", "resetBtn", "connectionBtn", "connHintBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = on; });
@@ -43,18 +53,11 @@
     showLoss();
   };
   Play.cost=()=>mistakes;
-  const baseSave = saveGameState;
-  saveGameState = function() {
-    baseSave();
-    try {
-      const state = JSON.parse(localStorage.getItem(STATE_KEY));
-      if (!state) return;
-      state.mistakes = mistakes; state.lost = lost;
-      state.limitDay = GAME_MODE === "daily" ? DAILY_DATE : null;
-      state.limitPuzzle = puzzles[currentPuzzle]?.sentence;
-      localStorage.setItem(STATE_KEY, JSON.stringify(state));
-    } catch (error) { console.error("Could not save guess limit", error); }
-  };
+  // Store the limit and the board in one write, including during a reveal.
+  Play.limitState = () => ({
+    mistakes, lost, limitDay: GAME_MODE === "daily" ? DAILY_DATE : null,
+    limitPuzzle: puzzles[currentPuzzle]?.sentence
+  });
   const baseRestore = restoreGameState;
   restoreGameState = function(state) {
     const same = state.limitPuzzle === state.puzzles?.[state.currentPuzzle]?.sentence && (GAME_MODE !== "daily" || state.limitDay === DAILY_DATE);
@@ -70,21 +73,20 @@
   const baseReset = resetPuzzle;
   resetPuzzle = function() {
     if (GAME_MODE === "daily" || Play.round?.ended || lost || checking || !puzzles[currentPuzzle]?.answers) return;
-    const attempts = currentGuesses;
+    if (!activeSave()) return;
     if (GAME_MODE === "infinite") {
       // Clearing the board never clears a hint already used on this puzzle.
+      Play.round.priorMistakes = (Play.round.priorMistakes || 0) + mistakes;
       mistakes = 0;
       Play.round.misses = [0,0,0,0];
     }
     baseReset();
-    currentGuesses = attempts;
     update();
-    saveGameState();
   };
   const baseNext = nextPuzzle;
   nextPuzzle = async function() {
     const before = currentPuzzle;
-    if (advancingPuzzle) return;
+    if (advancingPuzzle || !activeSave()) return;
     const next = document.getElementById("continueGame");
     next.disabled = true;
     try {
@@ -101,18 +103,28 @@
   };
   const baseConnection = checkConnection;
   checkConnection = function() {
-    if (Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle) return;
+    if (!activeSave() || Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle) return;
     if (document.querySelector(".letterBox:enabled")) return;
     const guess = document.getElementById("connectionGuess").value.trim().toLowerCase();
     if (!guess) return;
     const wrong = !connectionsMatch(guess, puzzles[currentPuzzle].connection);
-    if (wrong) { mistakes++; lost = mistakes >= MAX_MISTAKES; }
+    if (wrong) {
+      const tried = Play.round.triedConnections ||= [];
+      if (tried.includes(guess)) {
+        document.getElementById("connectionStatus").textContent = "Already tried. No mistake added.";
+        return;
+      }
+      tried.push(guess);
+      mistakes++;
+      lost = mistakes >= MAX_MISTAKES;
+    }
     baseConnection(); update();
     if (lost) showLoss();
     else if (puzzleSolved) Play.finish(true,mistakes);
+    else saveGameState();
   };
   window.checkAnswers = async function() {
-    if (Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]?.answers) return;
+    if (!activeSave() || Play.timeUp() || Play.round?.ended || lost || checking || puzzleSolved || advancingPuzzle || !puzzles[currentPuzzle]?.answers) return;
     const status = document.getElementById("statusMessage");
     const pending = pendingWords();
     if (!pending.length) {
@@ -125,24 +137,26 @@
     status.textContent = "Checking words…";
     try {
       // Puzzle answers are always valid, even if the dictionary is offline.
-      const valid = await Promise.all(pending.map(({ guess, answer }) =>
-        guess === answer || isRealWord(guess)
+      const valid = await Promise.all(pending.map(({ guess, answer, repeated }) =>
+        repeated || guess === answer || isRealWord(guess)
       ));
-      if (Play.timeUp() || lost) return;
+      if (!activeSave() || Play.timeUp() || lost) return;
       const words = pending.filter((word, i) => valid[i]);
       const invalid = pending.filter((word, i) => valid[i] === false);
       const messages = invalid.map(({ guess }) => `“${guess}” isn’t in the dictionary.`);
       if (valid.includes(null)) messages.push("Couldn’t verify a word. No penalty for it. Check your connection or try a different word.");
+      const fresh = words.filter(word => !word.repeated);
+      if (words.length !== fresh.length) messages.push("Already tried that word. Repeats are free.");
       status.textContent = messages.join(" ");
       if (!words.length) return;
 
-      for (const {boxes,guess,answer} of words) {
+      for (const {boxes,guess,answer} of fresh) {
         const i=Number(boxes[0].closest(".wordGroup").dataset.word);
         if (guess!==answer) Play.round.misses[i]++;
       }
       const animation = revealWords(words);
-      currentGuesses++;
-      if (words.some(({ guess, answer }) => guess !== answer)) {
+      if (fresh.length) currentGuesses++;
+      if (fresh.some(({ guess, answer }) => guess !== answer)) {
         mistakes++;
         lost = mistakes >= MAX_MISTAKES;
         if (lost) { streak = 0; updateStats(); }
@@ -150,8 +164,9 @@
       update();
       saveGameState();
       await animation;
+      if (!activeSave()) return;
       if (!lost) {
-        for (const {boxes,guess,answer} of words) {
+        for (const {boxes,guess,answer} of fresh) {
           if (guess===answer) Play.celebrate(boxes[0].closest(".wordGroup"));
         }
         if (!showConnectionIfReady() && lastFocusedBox?.disabled) {

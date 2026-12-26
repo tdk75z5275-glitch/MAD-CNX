@@ -8,14 +8,38 @@
  const hintSummary=r=>mode==="daily"&&!r.hints?"":" · "+r.hints+" hint"+(r.hints===1?"":"s");
  const xpLabel=d=>"Level "+(1+Math.floor(d.xp/100))+" · "+d.xp+" XP";
  const streakLength=d=>{
-   const start=d.days[Play.today]?0:1;
+   const start=Object.hasOwn(d.days, Play.today)?0:1;
    let n=0;
    while(d.days[dateAt(start+n)]) n++;
    return n;
  };
+ Play.dailyStreak=()=>streakLength(Play.data());
+ // Dates, the Daily puzzle and the leaderboard all use UTC. Check again
+ // when a suspended phone resumes, before any old game can be written.
+ const midnight = Date.parse(Play.today) + 86400000;
+ let rolling = false;
+ Play.rollover=()=>{
+   if(mode!=="daily" || Date.now()<midnight) return false;
+   if(!rolling){rolling=true;location.reload();}
+   return true;
+ };
+ function dailyClock(){
+   if(Play.rollover())return;
+   const minutes=Math.ceil((midnight-Date.now())/60000);
+   set("dailyClock","Next in "+Math.floor(minutes/60)+"h "+minutes%60+"m");
+ }
+ if(mode==="daily"){
+   el("dailyClock").hidden=false;
+   dailyClock();
+   setInterval(dailyClock,30000);
+   setTimeout(Play.rollover,Math.max(0,midnight-Date.now()+50));
+   window.addEventListener("pageshow",dailyClock);
+   window.addEventListener("focus",dailyClock);
+   document.addEventListener("visibilitychange",dailyClock);
+ }
  const badgeRules=[
    ["First link",d=>d.wins>=1,"Solve one puzzle"],
-   ["Flawless",(_,r)=>r.won&&!r.mistakes&&!r.hints,"No mistakes or hints"],
+   ["Flawless",(_,r)=>r.won&&!r.mistakes&&!r.priorMistakes&&!r.hints,"No mistakes or hints"],
    ["Quick thinker",(_,r)=>r.won&&r.seconds<60&&!r.hints,"Under a minute without hints"],
    ["Hat trick",d=>streakLength(d)>=3,"Three daily wins in a row"],
    ["In the dark",(_,r)=>r.mode==="blind"&&r.won,"Solve a Blind puzzle"],
@@ -84,14 +108,14 @@
      focusTile(document.querySelector(".letterBox:enabled"));
    }
  };
- Play.ready=()=>{
+ Play.ready=(resumed=false)=>{
    runBar();
    if(mode==="speed"&&!Play.timeUp())interval=setInterval(runBar,500);
    if(Play.invalid)set("statusMessage","This puzzle link is invalid. You can play today’s puzzle here.");
    if(["category","speed","blind","survival"].includes(mode)){
      Play.write("madResume",location.search);refreshResume();
    }
-   if(!Play.round.ended)saveGameState();
+   if(!resumed&&!Play.round.ended)saveGameState();
    if(Play.shared && !Play.round.ended) {
      const by=el("runBar");
      by.hidden=false;
@@ -101,11 +125,16 @@
  function award(r) {
    const d=Play.data();
    if(mode==="daily" && Object.hasOwn(d.days,Play.today))return;
-   if(mode==="daily")d.days[Play.today]=r.won;
+   if(mode==="daily"){
+     d.days[Play.today]=r.won;
+     streak=streakLength(d);
+     bestStreak=Math.max(bestStreak,streak);
+     updateStats();
+   }
    if(mode==="survival"||mode==="speed")d.best[mode]=Math.max(d.best[mode]||0,r.solved);
    if(r.won) {
      if (!r.assisted) d.wins=(d.wins||0)+1;
-     r.xp=mode==="custom"||mode==="archive"||mode==="match"?0:Math.max(5,25-r.mistakes*2-r.hints*3);
+     r.xp=mode==="custom"||mode==="archive"||mode==="match"?0:Math.max(5,25-(r.mistakes+r.priorMistakes)*2-r.hints*3);
      d.xp+=r.xp;
      if(!r.hints && r.xp) d.best.time=Math.min(r.seconds,d.best.time||Infinity);
    }
@@ -124,11 +153,12 @@
    return ["category","blind","infinite"].includes(mode);
  }
  Play.finish=(won,mistakes,restoring=false)=>{
+   if(!activeSave())return;
    const round=Play.round,p=puzzles[currentPuzzle];
    const first=!round.ended;
    if(first) {
      const expired = mode==="speed"&&round.deadline<=Date.now();
-     round.ended={mode,day:Play.today,won,assisted:Play.assisted(),expired,mistakes,solved:totalSolved,hints:round.hints,
+     round.ended={mode,day:mode==="archive"?Play.date:Play.today,priorMistakes:round.priorMistakes||0,won,assisted:Play.assisted(),expired,mistakes,solved:totalSolved,hints:round.hints,
        seconds:Math.max(1,Math.round((Date.now()-round.start)/1000)),misses:[...round.misses],xp:0};
      if(!restoring) { award(round.ended);effect(won?735:165); }
      saveGameState();
@@ -140,14 +170,14 @@
    el("puzzleControls").hidden=true;
    el("connectionBox").style.display="none";
    set("statusMessage","");
-   set("resultTag",r.won&&r.assisted?"Assisted · No solve or streak credit":r.expired?"Time’s up":won?(r.mistakes||r.hints?"Solved":"Perfect solve"):"Out of mistakes");
+   set("resultTag",r.won&&r.assisted?"Assisted · No solve or streak credit":r.expired?"Time’s up":won?(r.mistakes||r.priorMistakes||r.hints?"Solved":"Perfect solve"):"Out of mistakes");
    set("reward",[r.xp?"+"+r.xp+" XP":"",...(r.badges||[])].filter(Boolean).join(" · "));
    set("resultTitle","The connection was "+p.connection.toUpperCase());
    set("explain",p.sentence.replace(/[{}]/g,"")+(typeof p.why==="string"?" "+p.why:""));
-   set("recap",clock(r.seconds)+" · "+r.mistakes+" / 8 mistakes"+hintSummary(r));
+   set("recap",clock(r.seconds)+" · "+r.mistakes+" / 8 mistakes"+(r.priorMistakes?" · "+r.priorMistakes+" before reset":"")+hintSummary(r));
    const peak=Math.max(...r.misses);
    set("breakdown",peak?"Most retries · "+r.misses.flatMap((n,i)=>n===peak?[p.answers[i]]:[]).join(", ")+" ("+peak+")":
-      !r.hints&&won?"All four words without a miss":"Word misses · "+r.misses.join(" / "));
+      !r.hints&&!r.priorMistakes&&won?"All four words without a miss":"Word misses · "+r.misses.join(" / "));
    set("shareStatus","");
    set("continueGame",replayable(r)?"Next puzzle":mode==="survival"||mode==="speed"?"New run":"Play more");
    if(first&&!restoring)el("resultTitle").focus();
@@ -175,8 +205,9 @@
    const grid=r.misses.map((n,i)=>document.querySelectorAll(".wordGroup")[i].querySelector("input:not(.correct)")?"⬜":n?"🟨":"🟩").join("");
    const url=new URL(location.pathname,location.origin);
    if(mode==="weekly")url.search="?mode=weekly";
-   const text=["MAD-CNX · "+Play.name+" · "+r.day,grid+" "+(r.won?(r.assisted?"Assisted":"Solved"):"Unsolved"),
-     (8-r.mistakes)+"/8 left"+hintSummary(r)+" · "+clock(r.seconds),
+   if(mode==="archive")url.search="?mode=archive&date="+Play.date;
+   const text=["MAD-CNX · "+Play.name+" · "+(mode==="archive"?Play.date:r.day),grid+" "+(r.won?(r.assisted?"Assisted":"Solved"):"Unsolved"),
+     (8-r.mistakes)+"/8 left"+(r.priorMistakes?" · "+r.priorMistakes+" before reset":"")+hintSummary(r)+" · "+clock(r.seconds),
      ["speed","survival","weekly"].includes(mode)?r.solved+" solved":null,url.href].filter(Boolean).join("\n");
    share(text,"shareStatus",true);
  };
