@@ -170,6 +170,7 @@
      if (levels.includes(p.difficulty)) result.difficulty=p.difficulty;
      if (mode!=="custom" && mode!=="match") result.topic=p.topic;
      if(!restoring) { award(round.ended);effect(won?735:165); }
+     if(!restoring && window.MadAnalytics) window.MadAnalytics.complete(mode, won);
      saveGameState();
    }
    const r=round.ended;

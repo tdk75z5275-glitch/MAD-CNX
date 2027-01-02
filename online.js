@@ -68,6 +68,7 @@
    const a=account();
    say("cloudSave",a?"Save to cloud":"Create account & save");
    el("accountForget").hidden=!a;el("showCode").hidden=!a;el("cloudRestore").hidden=!a;
+   el("deleteCloudSave").hidden=!a;
    el("recovery").hidden=true;el("recovery").value="";
    say("cloudInfo",a?"Player ID "+a.id+" · Saved "+new Date(a.updated).toLocaleString():"Play as a guest or save a private backup with a recovery code.");
  }
@@ -182,6 +183,7 @@
  };
  el("openDaily").onclick=()=>Play.open("friends");
  el("matchInvite").onclick=()=>Play.share(invite(),"matchStatus");
+ bind("deleteCloudSave","cloudStatus",async()=>{const a=account();if(!a?.code)throw Error("No cloud account is connected.");const latest=await request({action:"load"},a.code);if(account()?.code!==a.code)throw Error("Account changed. Try again.");if(!confirm("Permanently delete the cloud backup? Local game data and posted scores remain. Another device can save again.")){say("cloudStatus","Deletion canceled.");return;}const result=await request({action:"deleteSave",version:latest.version},a.code);if(!result.deleted)throw Error("Deletion could not be verified.");if(account()?.code===a.code){localStorage.removeItem("madAccount");accountView();el("applyRestore").hidden=true;el("applyRestore").onclick=null;}say("cloudStatus","Cloud backup deleted. Local data and posted scores remain.");});
  el("accountForget").onclick=()=>{
    if(!account())return;
    if(!confirm("Disconnect this device? Keep your recovery code to load the account again. Local game progress will stay here."))return;

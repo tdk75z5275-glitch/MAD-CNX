@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /generate-puzzles
+
+Sitemap: https://mad-conex.vercel.app/sitemap.xml

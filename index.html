@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#121017">
 <meta name="description" content="Fill the four blanks, then find the word that connects them. Play the daily puzzle or keep going in Infinite.">
 <title>MAD-CNX · Word puzzles</title>
+<link rel="canonical" href="https://mad-conex.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MAD-CNX | Word puzzles">
+<meta property="og:description" content="Fill the four blanks, then find the word that connects them. Play the Daily puzzle or keep going in Infinite.">
+<meta property="og:url" content="https://mad-conex.vercel.app/">
+<meta property="og:image" content="https://mad-conex.vercel.app/icon-512.png">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="app.webmanifest">
@@ -72,7 +79,7 @@
 <section id="statsBox" aria-label="Your statistics"></section>
 <section id="historyBox"><button id="historyToggle" aria-expanded="false" aria-controls="historyList">Solved puzzles (0) ▾</button>
 <div id="historyList" style="display:none"></div></section>
-<footer><button data-open="profile" id="xpLabel">Progress</button><button data-open="friends">Friends</button><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-open="privacy">Privacy</button></footer>
+<footer><button data-open="profile" id="xpLabel">Progress</button><button data-open="friends">Friends</button><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-open="privacy">Privacy</button><a href="privacy.html">Privacy page</a><a href="support.html">Support</a></footer>
 </main>
 <dialog id="modes" aria-labelledby="modesTitle">
 <div class="heading"><h2 id="modesTitle">Play more</h2><button data-close aria-label="Close Play more">×</button></div>
@@ -164,6 +171,7 @@
 <div class="actions"><button class="primary" id="cloudSave">Save</button><button id="cloudRestore">Load latest</button><button id="showCode">Show or hide code</button></div>
 <input readonly id="recovery" aria-label="Your recovery code" hidden>
 <label>Private code <input type="password" id="privateCode" maxlength="43" autocomplete="off" spellcheck="false"></label><button id="findBackup">Look up account</button> <button id="accountForget" hidden>Disconnect device</button>
+<button id="deleteCloudSave" hidden>Delete cloud backup</button>
 <p role="status" id="cloudStatus"></p><button hidden id="applyRestore" class="primary">Replace from backup</button>
 </dialog>
 <dialog id="manualCopy" aria-labelledby="manualCopyTitle">
@@ -225,6 +233,6 @@
 <p>Your letters and hints will clear. Mistakes already used still count.</p>
 <div class="actions"><button data-close autofocus>Cancel</button><button id="confirmReset" class="primary">Reset puzzle</button></div>
 </dialog>
-<script src="daily.js"></script><script src="play.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script><script src="results.js"></script><script src="progress.js"></script><script src="online.js"></script>
+<script src="daily.js"></script><script src="play.js"></script><script src="mad.js"></script><script src="guess-limit.js"></script><script src="app.js"></script><script src="results.js"></script><script src="analytics.js"></script><script src="progress.js"></script><script src="online.js"></script>
 </body>
 </html>

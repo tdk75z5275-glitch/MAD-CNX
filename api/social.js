@@ -1,6 +1,6 @@
 // The Blob store is private. Names and scores are submitted separately
 // from opaque cloud saves. Only the server uses storage credentials.
-const {get,put,BlobPreconditionFailedError}=require("@vercel/blob");
+const {get,put,del,BlobPreconditionFailedError}=require("@vercel/blob");
 const {createHash}=require("node:crypto");
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const access="private";
@@ -32,6 +32,7 @@ module.exports=async(req,res)=>{
   const owner=digest("save:"+token),id=digest("player:"+token).slice(0,12);
   const today=new Date().toISOString().slice(0,10);
   try {
+    if(action==="deleteSave"){const path="accounts/"+owner+".json";const existing=await read(path);if(!existing)return res.json({deleted:true});if(typeof version!=="string"||version!==existing.version)return fail(409,"Backup changed. Load the latest backup before deleting.");await del(path,{ifMatch:existing.version});return res.json({deleted:true});}
     if(action==="load"||action==="sync"){
       const path="accounts/"+owner+".json";
       const existing=await read(path);
